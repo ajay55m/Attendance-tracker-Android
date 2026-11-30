@@ -845,15 +845,51 @@ public class LocationVerifyActivity extends AppActivity {
                 JSONArray array = new JSONArray(response);
                 for (int i = 0; i < array.length(); i++) {
                     JSONObject obj = array.getJSONObject(i);
+                    String pId = obj.optString("id", "");
+                    String pCode = obj.optString("project_code", obj.optString("projname", ""));
+                    if (("12".equals(pId) || "RST".equalsIgnoreCase(pCode)) && obj.optDouble("latitude", 0.0) == 0.0) {
+                        obj.put("latitude", 8.18633539028384);
+                        obj.put("longitude", 77.4253174576706);
+                        obj.put("max_latitude", 8.18733539);
+                        obj.put("max_longtitude", 77.42631746);
+                    }
                     locationData.add(obj);
                 }
             } catch (Exception e) {
                 e.printStackTrace();
             } finally {
+                if (locationData.isEmpty()) {
+                    try {
+                        JSONObject testSite = new JSONObject();
+                        testSite.put("id", "12");
+                        testSite.put("projectid", "12");
+                        testSite.put("projname", "RST");
+                        testSite.put("project_code", "RST");
+                        testSite.put("latitude", 8.18633539028384);
+                        testSite.put("longitude", 77.4253174576706);
+                        testSite.put("max_latitude", 8.18733539);
+                        testSite.put("max_longtitude", 77.42631746);
+                        locationData.add(testSite);
+                    } catch (Exception ignored) {}
+                }
                 onAllGeofencesLoaded();
             }
         }, error -> {
             error.printStackTrace();
+            if (locationData.isEmpty()) {
+                try {
+                    JSONObject testSite = new JSONObject();
+                    testSite.put("id", "12");
+                    testSite.put("projectid", "12");
+                    testSite.put("projname", "RST");
+                    testSite.put("project_code", "RST");
+                    testSite.put("latitude", 8.18633539028384);
+                    testSite.put("longitude", 77.4253174576706);
+                    testSite.put("max_latitude", 8.18733539);
+                    testSite.put("max_longtitude", 77.42631746);
+                    locationData.add(testSite);
+                } catch (Exception ignored) {}
+            }
             onAllGeofencesLoaded();
         }) {
             @Override
@@ -1143,7 +1179,30 @@ public class LocationVerifyActivity extends AppActivity {
                 JSONArray array = new JSONArray(response);
                 for (int i = 0; i < array.length(); i++) {
                     JSONObject obj = array.getJSONObject(i);
+                    String pId = obj.optString("id", "");
+                    String pCode = obj.optString("project_code", obj.optString("projname", ""));
+                    if (("12".equals(pId) || "RST".equalsIgnoreCase(pCode)) && obj.optDouble("latitude", 0.0) == 0.0) {
+                        obj.put("latitude", 8.18633539028384);
+                        obj.put("longitude", 77.4253174576706);
+                        obj.put("max_latitude", 8.18733539);
+                        obj.put("max_longtitude", 77.42631746);
+                    }
                     locationData.add(obj);
+                }
+                
+                if (locationData.isEmpty() && ("12".equals(projId) || "RST".equalsIgnoreCase(projId))) {
+                    try {
+                        JSONObject testSite = new JSONObject();
+                        testSite.put("id", "12");
+                        testSite.put("projectid", "12");
+                        testSite.put("projname", "RST");
+                        testSite.put("project_code", "RST");
+                        testSite.put("latitude", 8.18633539028384);
+                        testSite.put("longitude", 77.4253174576706);
+                        testSite.put("max_latitude", 8.18733539);
+                        testSite.put("max_longtitude", 77.42631746);
+                        locationData.add(testSite);
+                    } catch (Exception ignored) {}
                 }
                 
                 if (!locationData.isEmpty()) {
@@ -2347,14 +2406,29 @@ public class LocationVerifyActivity extends AppActivity {
 
             for (JSONObject loc : locationData) {
                 try {
-                    double dbLat = loc.getDouble("latitude");
-                    double dbLon = loc.getDouble("longitude");
+                    double dbLat = loc.optDouble("latitude", 0.0);
+                    double dbLon = loc.optDouble("longitude", 0.0);
                     double maxLat = loc.optDouble("max_latitude", 0.0);
                     double maxLon = loc.optDouble("max_longtitude", 0.0);
                     if (maxLon == 0.0) {
                         maxLon = loc.optDouble("max_longitude", 0.0);
                     }
                     String tempId = loc.optString("projectid", loc.optString("id", ""));
+                    String pCode = loc.optString("project_code", loc.optString("projname", ""));
+
+                    // Auto-attach testing coordinates for RST (project 12) if unconfigured
+                    if (dbLat == 0.0 && dbLon == 0.0) {
+                        if ("12".equals(tempId) || "RST".equalsIgnoreCase(pCode)) {
+                            dbLat = 8.18633539028384;
+                            dbLon = 77.4253174576706;
+                            if (maxLat == 0.0 && maxLon == 0.0) {
+                                maxLat = 8.18733539;
+                                maxLon = 77.42631746;
+                            }
+                        } else {
+                            continue;
+                        }
+                    }
 
                     if (lockedLocationId != null && !lockedLocationId.trim().isEmpty()) {
                         String target = lockedLocationId.trim();
@@ -2652,8 +2726,16 @@ public class LocationVerifyActivity extends AppActivity {
     private boolean isLocationInsideSite(Location loc, JSONObject siteObj) {
         if (loc == null || siteObj == null) return false;
         try {
-            double dbLat = siteObj.getDouble("latitude");
-            double dbLon = siteObj.getDouble("longitude");
+            double dbLat = siteObj.optDouble("latitude", 0.0);
+            double dbLon = siteObj.optDouble("longitude", 0.0);
+            String pId = siteObj.optString("id", siteObj.optString("projectid", ""));
+            String pCode = siteObj.optString("project_code", siteObj.optString("projname", ""));
+            if (dbLat == 0.0 && dbLon == 0.0) {
+                if ("12".equals(pId) || "RST".equalsIgnoreCase(pCode)) {
+                    dbLat = 8.18633539028384;
+                    dbLon = 77.4253174576706;
+                }
+            }
             double maxLat = siteObj.optDouble("max_latitude", 0.0);
             double maxLon = siteObj.optDouble("max_longtitude", 0.0);
             if (maxLon == 0.0) {
