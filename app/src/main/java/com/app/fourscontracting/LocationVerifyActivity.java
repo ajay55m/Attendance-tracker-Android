@@ -720,7 +720,7 @@ public class LocationVerifyActivity extends AppActivity {
                         }
                     }
 
-                    userLocalStore.updateAssignedProjects(newProjectsList, this);
+                    new UserLocalStore(this).updateAssignedProjects(newProjectsList, this);
 
                     if (projectList.isEmpty()) {
                         if (cached.isEmpty()) useFallbackLocalProjects(val_list);
@@ -768,7 +768,7 @@ public class LocationVerifyActivity extends AppActivity {
         if (!assignedProjectsStr.isEmpty()) {
             for (String p : assignedProjectsStr.split(",")) {
                 String trimmed = p.trim();
-                if (!trimmed.isEmpty()) {
+                if (!trimmed.isEmpty() && !SessionPrefs.isStaleLegacyProject(trimmed)) {
                     list.add(new Project(trimmed, trimmed, ""));
                 }
             }
@@ -833,52 +833,44 @@ public class LocationVerifyActivity extends AppActivity {
         btnVerify.setEnabled(false);
         btnVerify.setText("Scanning site locations...");
 
-        final java.util.concurrent.atomic.AtomicInteger pendingRequests = new java.util.concurrent.atomic.AtomicInteger(projectList.size());
         String url = "https://4scontracting.com/SMCS_APP/fcm_app/get_locations.php";
 
-        for (Project proj : projectList) {
-            final String currentProjId = proj.id != null ? proj.id : "";
-            final String currentProjName = proj.name != null ? proj.name : "";
+        // Fast batch fetch: get_locations.php returns all site locations in a single call when project_id is empty
+        StringRequest request = new StringRequest(Request.Method.POST, url, response -> {
+            try {
+                JSONArray array = new JSONArray(response);
+                for (int i = 0; i < array.length(); i++) {
+                    JSONObject obj = array.getJSONObject(i);
+                    locationData.add(obj);
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            } finally {
+                onAllGeofencesLoaded();
+            }
+        }, error -> {
+            error.printStackTrace();
+            onAllGeofencesLoaded();
+        }) {
+            @Override
+            protected Map<String, String> getParams() {
+                Map<String, String> params = new HashMap<>();
+                params.put("project_id", "");
+                return params;
+            }
 
-            StringRequest request = new StringRequest(Request.Method.POST, url, response -> {
-                try {
-                    JSONArray array = new JSONArray(response);
-                    for (int i = 0; i < array.length(); i++) {
-                        JSONObject obj = array.getJSONObject(i);
-                        if (!obj.has("projname") || obj.optString("projname", "").isEmpty()) {
-                            obj.put("projname", currentProjName);
-                        }
-                        if (!obj.has("projectid") || obj.optString("projectid", "").isEmpty()) {
-                            obj.put("projectid", currentProjId);
-                        }
-                        locationData.add(obj);
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                } finally {
-                    if (pendingRequests.decrementAndGet() <= 0) {
-                        onAllGeofencesLoaded();
-                    }
-                }
-            }, error -> {
-                error.printStackTrace();
-                if (pendingRequests.decrementAndGet() <= 0) {
-                    onAllGeofencesLoaded();
-                }
-            }) {
-                @Override
-                protected Map<String, String> getParams() {
-                    Map<String, String> params = new HashMap<>();
-                    params.put("project_id", currentProjId);
-                    return params;
-                }
-            };
+            @Override
+            public Map<String, String> getHeaders() {
+                Map<String, String> headers = new HashMap<>();
+                headers.put("User-Agent", com.app.fourscontracting.core.utils.Constants.USER_AGENT);
+                return headers;
+            }
+        };
 
-            request.setRetryPolicy(new com.android.volley.DefaultRetryPolicy(
-                    12000, 1, com.android.volley.DefaultRetryPolicy.DEFAULT_BACKOFF_MULT
-            ));
-            MySingleton.getmInstance(this).addToRequestque(request);
-        }
+        request.setRetryPolicy(new com.android.volley.DefaultRetryPolicy(
+                12000, 1, com.android.volley.DefaultRetryPolicy.DEFAULT_BACKOFF_MULT
+        ));
+        MySingleton.getmInstance(this).addToRequestque(request);
     }
 
     private void onAllGeofencesLoaded() {
@@ -943,65 +935,38 @@ public class LocationVerifyActivity extends AppActivity {
     }
 
     private void useFallbackLocalProjects(String[] val_list) {
-        String assignedProjectsStr = val_list.length > 3 ? val_list[3] : "";
-        final java.util.Set<String> assignedProjects = new java.util.HashSet<>();
-        if (!assignedProjectsStr.isEmpty()) {
-            for (String p : assignedProjectsStr.split(",")) {
-                assignedProjects.add(p.trim().toLowerCase());
-            }
-        }
-        // Last resort: metadata API (slower). Prefer cache/getprojects path above.
-        fetchProjectsMetadata(assignedProjects);
+        // Fallback to get_locations.php (which queries hrms_location_master directly on live server)
+        fetchProjectsFromLocationMasterFallback();
     }
 
-    private void fetchProjectsMetadata(final java.util.Set<String> assignedProjects) {
+    private void fetchProjectsFromLocationMasterFallback() {
         if (progressProjectsLoading != null) {
             progressProjectsLoading.setVisibility(View.VISIBLE);
         }
-        String url = "https://4scontracting.com/SMCS_APP/fcm_app/get_project_name.php";
+        String url = "https://4scontracting.com/SMCS_APP/fcm_app/get_locations.php";
 
-        JsonArrayRequest request = new JsonArrayRequest(Request.Method.GET, url, null,
+        StringRequest request = new StringRequest(Request.Method.POST, url,
             response -> {
                 if (progressProjectsLoading != null) {
                     progressProjectsLoading.setVisibility(View.GONE);
                 }
                 try {
-                    List<Project> allProjects = new ArrayList<>();
+                    JSONArray array = new JSONArray(response);
                     List<Project> projectList = new ArrayList<>();
+                    List<String> newProjectsList = new ArrayList<>();
 
-                    for (int i = 0; i < response.length(); i++) {
-                        JSONObject obj = response.getJSONObject(i);
-                        String projname = obj.optString("projname", "");
-                        if (projname.isEmpty()) continue;
+                    for (int i = 0; i < array.length(); i++) {
+                        JSONObject obj = array.getJSONObject(i);
+                        String proj = obj.optString("project_code", obj.optString("projname", ""));
+                        if (proj.isEmpty() || SessionPrefs.isStaleLegacyProject(proj)) continue;
 
-                        String breakHoursVal = obj.optString("break_hours", "");
-                        if (breakHoursVal.isEmpty()) {
-                            breakHoursVal = obj.optString("city", "");
-                        }
-                        if (breakHoursVal.isEmpty()) {
-                            breakHoursVal = obj.optString("district", "");
-                        }
-                        Project p = new Project(
-                                obj.optString("id", ""),
-                                projname,
-                                breakHoursVal
-                        );
-                        allProjects.add(p);
+                        String id = obj.optString("id", "");
+                        if (id.isEmpty()) id = String.valueOf(i + 1);
 
-                        // Filter: show only projects assigned to the user (when we know assignments)
-                        if (assignedProjects == null || assignedProjects.isEmpty()
-                                || assignedProjects.contains(projname.trim().toLowerCase())) {
-                            projectList.add(p);
-                        }
-                    }
-
-                    // If assignment filter wiped the list but server returned projects, show all
-                    // (avoids empty dropdown on Poco/MIUI when assignment names don't match exactly)
-                    if (projectList.isEmpty() && !allProjects.isEmpty()) {
-                        projectList.addAll(allProjects);
-                        Toast.makeText(this,
-                                "Could not match assigned projects. Showing all projects — pick yours.",
-                                Toast.LENGTH_LONG).show();
+                        String breakHoursVal = obj.optString("break_hours", "0");
+                        Project p = new Project(id, proj, breakHoursVal);
+                        projectList.add(p);
+                        newProjectsList.add(proj);
                     }
 
                     if (projectList.isEmpty()) {
@@ -1014,6 +979,7 @@ public class LocationVerifyActivity extends AppActivity {
                         return;
                     }
 
+                    new UserLocalStore(this).updateAssignedProjects(newProjectsList, this);
                     bindProjectDropdown(projectList);
                     new SessionPrefs(this).saveProjectListCache(projectList);
                     autoSelectIfNeeded(projectList);
@@ -1039,8 +1005,25 @@ public class LocationVerifyActivity extends AppActivity {
                     showRetryProjectsDialog();
                 }
             }
-        );
+        ) {
+            @Override
+            protected Map<String, String> getParams() {
+                Map<String, String> params = new HashMap<>();
+                params.put("project_id", "");
+                return params;
+            }
 
+            @Override
+            public Map<String, String> getHeaders() {
+                Map<String, String> headers = new HashMap<>();
+                headers.put("User-Agent", com.app.fourscontracting.core.utils.Constants.USER_AGENT);
+                return headers;
+            }
+        };
+
+        request.setRetryPolicy(new com.android.volley.DefaultRetryPolicy(
+                12000, 1, com.android.volley.DefaultRetryPolicy.DEFAULT_BACKOFF_MULT
+        ));
         MySingleton.getmInstance(this).addToRequestque(request);
     }
 
@@ -1082,9 +1065,9 @@ public class LocationVerifyActivity extends AppActivity {
         myProjectSpinner.setEnabled(true);
         myProjectSpinner.setThreshold(1);
         myProjectSpinner.setKeyListener(null);
-        // Keep current selection text if already chosen; otherwise clear loading placeholder
+        // Keep current selection text if already chosen; otherwise clear loading placeholder or stale legacy selection
         String current = myProjectSpinner.getText() != null ? myProjectSpinner.getText().toString() : "";
-        if (current.startsWith("Loading") || current.isEmpty()) {
+        if (current.startsWith("Loading") || current.isEmpty() || SessionPrefs.isStaleLegacyProject(current)) {
             myProjectSpinner.setText("", false);
         } else {
             myProjectSpinner.setText(current, false);
@@ -1176,6 +1159,13 @@ public class LocationVerifyActivity extends AppActivity {
                 Map<String, String> params = new HashMap<>();
                 params.put("project_id", projId != null ? projId : "");
                 return params;
+            }
+
+            @Override
+            public Map<String, String> getHeaders() {
+                Map<String, String> headers = new HashMap<>();
+                headers.put("User-Agent", com.app.fourscontracting.core.utils.Constants.USER_AGENT);
+                return headers;
             }
         };
 

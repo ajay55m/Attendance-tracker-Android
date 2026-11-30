@@ -201,6 +201,18 @@ public final class SessionPrefs {
         }
     }
 
+    public void clearProjectCache() {
+        prefs.edit().remove(KEY_PROJECT_CACHE).remove(KEY_PROJECT_CACHE_TIME).apply();
+    }
+
+    public static boolean isStaleLegacyProject(String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase().trim();
+        return lower.contains("dlf") || lower.contains("embassy") || lower.contains("embbasy")
+                || lower.contains("l&t - manapakkam") || lower.contains("pon pure chemical")
+                || lower.contains("raheja-") || lower.contains("rajapushpa") || lower.contains("rmz project");
+    }
+
     public java.util.List<Project> getCachedProjectList() {
         return getCachedProjectList(true);
     }
@@ -213,13 +225,17 @@ public final class SessionPrefs {
         }
         String raw = prefs.getString(KEY_PROJECT_CACHE, "");
         if (TextUtils.isEmpty(raw)) return out;
+        boolean hadStale = false;
         try {
             org.json.JSONArray arr = new org.json.JSONArray(raw);
             for (int i = 0; i < arr.length(); i++) {
                 org.json.JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
                 String name = o.optString("name", "");
-                if (name.isEmpty()) continue;
+                if (name.isEmpty() || isStaleLegacyProject(name)) {
+                    if (isStaleLegacyProject(name)) hadStale = true;
+                    continue;
+                }
                 Project p = new Project(o.optString("id", ""), name, o.optString("break_hours", ""));
                 p.boqCount = o.optInt("boq_count", 0);
                 org.json.JSONArray bArr = o.optJSONArray("boqs");
@@ -236,6 +252,9 @@ public final class SessionPrefs {
                     }
                 }
                 out.add(p);
+            }
+            if (hadStale && out.isEmpty()) {
+                clearProjectCache();
             }
         } catch (Exception ignored) {
         }

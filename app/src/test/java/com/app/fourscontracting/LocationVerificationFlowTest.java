@@ -332,4 +332,24 @@ public class LocationVerificationFlowTest {
         // When boq_name equals project name, avoid redundant (RST)
         assertEquals("RST", sameName.toString());
     }
+
+    @Test
+    public void testLegacyStaleProjectFiltering() {
+        // Obsolete legacy projects from Chennai/Bangalore demo databases
+        assertTrue(SessionPrefs.isStaleLegacyProject("DLF - Manapakkam"));
+        assertTrue(SessionPrefs.isStaleLegacyProject("DLF - Tharamani"));
+        assertTrue(SessionPrefs.isStaleLegacyProject("Embassy - Pallavaram"));
+        assertTrue(SessionPrefs.isStaleLegacyProject("Embbasy Eden - Bangalore"));
+        assertTrue(SessionPrefs.isStaleLegacyProject("L&T - Manapakkam (T3&T40)"));
+        assertTrue(SessionPrefs.isStaleLegacyProject("Raheja- Porur"));
+
+        // Valid current project codes from hrms_location_master
+        assertFalse(SessionPrefs.isStaleLegacyProject("RST"));
+        assertFalse(SessionPrefs.isStaleLegacyProject("RST Site"));
+        assertFalse(SessionPrefs.isStaleLegacyProject("FSCO/KCC/25/475"));
+        assertFalse(SessionPrefs.isStaleLegacyProject("FSCO/BCC/26/543"));
+        assertFalse(SessionPrefs.isStaleLegacyProject("FSCO/KCC/26/535"));
+        assertFalse(SessionPrefs.isStaleLegacyProject("FSCO/MEG/26/554"));
+        assertFalse(SessionPrefs.isStaleLegacyProject(null));
+    }
 }

@@ -558,7 +558,15 @@ public class DashboardActivity extends AppActivity {
         String[] val_list = UserLocalStore.parseUserInfo(val);
 
         if (val_list.length >= 4 && val_list[3] != null && !val_list[3].isEmpty()) {
-            String[] project_list = val_list[3].split(",");
+            List<String> cleanList = new ArrayList<>();
+            for (String p : val_list[3].split(",")) {
+                String trimmed = p.trim();
+                if (!trimmed.isEmpty() && !SessionPrefs.isStaleLegacyProject(trimmed)) {
+                    cleanList.add(trimmed);
+                }
+            }
+            if (cleanList.isEmpty()) return;
+            String[] project_list = cleanList.toArray(new String[0]);
             int spinnerResId = getResources().getIdentifier("spinner", "id", getPackageName());
             if (spinnerResId == 0) return;
             Spinner projectSpinner = findViewById(spinnerResId);
@@ -622,7 +630,7 @@ public class DashboardActivity extends AppActivity {
                             JSONObject projObj = array.optJSONObject(i);
                             if (projObj == null) continue;
                             String code = projObj.optString("project_code", projObj.optString("projname", ""));
-                            if (code.isEmpty()) continue;
+                            if (code.isEmpty() || SessionPrefs.isStaleLegacyProject(code)) continue;
                             if (seen.contains(code.toLowerCase())) continue;
                             seen.add(code.toLowerCase());
                             String desc = projObj.optString("project_description", "");
