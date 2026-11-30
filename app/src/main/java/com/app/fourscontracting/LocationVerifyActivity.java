@@ -698,10 +698,25 @@ public class LocationVerifyActivity extends AppActivity {
                             JSONObject projObj = projectsArray.optJSONObject(i);
                             if (projObj == null) continue;
                             String proj = projObj.optString("projname", "");
+                            if (proj.isEmpty()) proj = projObj.optString("project_code", "");
                             String id = projObj.optString("id", "");
                             if (proj.isEmpty()) continue;
                             newProjectsList.add(proj);
-                            projectList.add(new Project(id, proj, projObj.optString("break_hours", "")));
+                            Project p = new Project(id, proj, projObj.optString("break_hours", ""));
+                            p.boqCount = projObj.optInt("boq_count", 0);
+                            JSONArray boqsArray = projObj.optJSONArray("boqs");
+                            if (boqsArray != null) {
+                                for (int j = 0; j < boqsArray.length(); j++) {
+                                    JSONObject bObj = boqsArray.optJSONObject(j);
+                                    if (bObj == null) continue;
+                                    p.boqs.add(new Project.Boq(
+                                            bObj.optInt("id"),
+                                            bObj.optString("boq_name"),
+                                            bObj.optString("task_name")
+                                    ));
+                                }
+                            }
+                            projectList.add(p);
                         }
                     }
 
@@ -798,7 +813,7 @@ public class LocationVerifyActivity extends AppActivity {
         }
         selectedProjectId = selectedProject.id;
         projectId = selectedProject.name;
-        new SessionPrefs(this).saveProject(selectedProject.id, selectedProject.name, selectedProject.breakHours);
+        new SessionPrefs(this).saveProject(selectedProject.id, selectedProject.name, selectedProject.breakHours, selectedProject.getPrimaryBoqName());
         
         // Smart Multi-Project Fetch: Load site boundaries across ALL assigned projects for automatic site matching
         if (lockedLocationId != null && !lockedLocationId.trim().isEmpty()) {
@@ -1101,7 +1116,7 @@ public class LocationVerifyActivity extends AppActivity {
             LocationVerifyActivity.this.projectId = selectedProject.name;
             myProjectSpinner.setText(selectedProject.name, false);
             new SessionPrefs(LocationVerifyActivity.this).saveProject(
-                    selectedProject.id, selectedProject.name, selectedProject.breakHours);
+                    selectedProject.id, selectedProject.name, selectedProject.breakHours, selectedProject.getPrimaryBoqName());
             fetchGeofenceBoundaries(LocationVerifyActivity.this.selectedProjectId);
         });
     }

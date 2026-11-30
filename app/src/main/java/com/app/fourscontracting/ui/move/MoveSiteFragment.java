@@ -398,7 +398,8 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
         String targetLocId = session.getLocationId();
         String pId = !TextUtils.isEmpty(projId) ? projId : session.getProjectId();
         String pName = getResolvedSiteName();
-        String projectCode = pName;
+        String boq = session.getBoqName();
+        String projectCode = !TextUtils.isEmpty(boq) ? boq : pName;
         if (projectCode != null && projectCode.contains(" - ")) {
             projectCode = projectCode.split(" - ")[0].trim();
         }

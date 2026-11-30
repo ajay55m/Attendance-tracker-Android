@@ -13,6 +13,14 @@ public class ProjectModel {
 
     public String client_name;
     public int break_hours;
+    public int boq_count;
+    public java.util.List<BoqModel> boqs;
+
+    public static class BoqModel {
+        public int id;
+        public String boq_name;
+        public String task_name;
+    }
 
     public ProjectModel() {}
 

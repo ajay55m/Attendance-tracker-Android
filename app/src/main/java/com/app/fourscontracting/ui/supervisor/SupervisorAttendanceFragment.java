@@ -1452,7 +1452,8 @@ public class SupervisorAttendanceFragment extends Fragment
             intent.putExtra("attendance_id", selfAttendId);
             intent.putExtra("id", selfAttendId);
         }
-        String pName = !TextUtils.isEmpty(projName) ? projName : sessionPrefs.getProjectName();
+        String boq = sessionPrefs != null ? sessionPrefs.getBoqName() : "";
+        String pName = !TextUtils.isEmpty(boq) ? boq : (!TextUtils.isEmpty(projName) ? projName : (sessionPrefs != null ? sessionPrefs.getProjectName() : ""));
         if (pName != null && pName.contains(" - ")) {
             pName = pName.split(" - ")[0].trim();
         }
@@ -1604,7 +1605,8 @@ public class SupervisorAttendanceFragment extends Fragment
 
         String freshToken = sessionPrefs.issueFreshVerificationToken();
         String targetLocId = sessionPrefs.getLocationId();
-        String targetProjName = sessionPrefs.getProjectName();
+        String targetProjName = sessionPrefs.getBoqName();
+        if (TextUtils.isEmpty(targetProjName)) targetProjName = sessionPrefs.getProjectName();
         if (TextUtils.isEmpty(targetProjName)) targetProjName = record.getProjName();
         String projectCode = targetProjName;
         if (projectCode != null && projectCode.contains(" - ")) {

@@ -626,9 +626,30 @@ public class DashboardActivity extends AppActivity {
                             if (seen.contains(code.toLowerCase())) continue;
                             seen.add(code.toLowerCase());
                             String desc = projObj.optString("project_description", "");
-                            String displayName = (!desc.isEmpty() && !desc.equalsIgnoreCase(code))
-                                    ? (code + " - " + desc)
-                                    : code;
+
+                            JSONArray boqsArray = projObj.optJSONArray("boqs");
+                            String boqDetail = "";
+                            if (boqsArray != null && boqsArray.length() > 0) {
+                                JSONObject firstBoq = boqsArray.optJSONObject(0);
+                                if (firstBoq != null) {
+                                    String bName = firstBoq.optString("boq_name", "");
+                                    String tName = firstBoq.optString("task_name", "");
+                                    if (!bName.isEmpty() && !bName.equalsIgnoreCase(code)) {
+                                        boqDetail = bName;
+                                    } else if (!tName.isEmpty()) {
+                                        boqDetail = tName;
+                                    }
+                                }
+                            }
+
+                            String displayName;
+                            if (!boqDetail.isEmpty()) {
+                                displayName = code + " (" + boqDetail + ")";
+                            } else if (!desc.isEmpty() && !desc.equalsIgnoreCase(code)) {
+                                displayName = code + " - " + desc;
+                            } else {
+                                displayName = code;
+                            }
                             newProjectsList.add(displayName);
                         }
                         

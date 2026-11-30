@@ -565,7 +565,10 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         String freshToken = session.issueFreshVerificationToken();
         String targetLocId = session.getLocationId();
         String pName = getResolvedSiteName();
-        if (pName != null && pName.contains(" - ")) {
+        String boqName = session.getBoqName();
+        if (!TextUtils.isEmpty(boqName)) {
+            pName = boqName;
+        } else if (pName != null && pName.contains(" - ")) {
             pName = pName.split(" - ")[0].trim();
         }
         if (pName == null || pName.isEmpty() || "Verified Site".equalsIgnoreCase(pName)

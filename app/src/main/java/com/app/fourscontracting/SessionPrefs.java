@@ -21,6 +21,7 @@ public final class SessionPrefs {
     private static final String KEY_PROJECT_ID = "selected_project_id";
     private static final String KEY_PROJECT_NAME = "selected_project_name";
     private static final String KEY_BREAK_HOURS = "selected_project_break_hours";
+    private static final String KEY_BOQ_NAME = "selected_project_boq_name";
 
     private static final String KEY_PROJECT_CACHE = "cached_assigned_projects_json";
     private static final String KEY_PROJECT_CACHE_TIME = "cached_assigned_projects_time";
@@ -89,6 +90,10 @@ public final class SessionPrefs {
         return prefs.getString(KEY_PROJECT_NAME, "");
     }
 
+    public String getBoqName() {
+        return prefs.getString(KEY_BOQ_NAME, "");
+    }
+
     public String getBreakHours() {
         String v = prefs.getString(KEY_BREAK_HOURS, "");
         if (v == null || "EMPTY_IN_PREFS".equals(v) || "null".equalsIgnoreCase(v)) {
@@ -140,10 +145,15 @@ public final class SessionPrefs {
     }
 
     public void saveProject(String projectId, String projectName, String breakHours) {
+        saveProject(projectId, projectName, breakHours, "");
+    }
+
+    public void saveProject(String projectId, String projectName, String breakHours, String boqName) {
         prefs.edit()
                 .putString(KEY_PROJECT_ID, projectId != null ? projectId : "")
                 .putString(KEY_PROJECT_NAME, projectName != null ? projectName : "")
                 .putString(KEY_BREAK_HOURS, breakHours != null ? breakHours : "")
+                .putString(KEY_BOQ_NAME, boqName != null ? boqName : "")
                 .apply();
         appContext.getSharedPreferences("userDetails", Context.MODE_PRIVATE)
                 .edit()
@@ -168,6 +178,19 @@ public final class SessionPrefs {
                 o.put("id", p.id != null ? p.id : "");
                 o.put("name", p.name != null ? p.name : "");
                 o.put("break_hours", p.breakHours != null ? p.breakHours : "");
+                o.put("boq_count", p.boqCount);
+                if (p.boqs != null && !p.boqs.isEmpty()) {
+                    org.json.JSONArray bArr = new org.json.JSONArray();
+                    for (Project.Boq b : p.boqs) {
+                        if (b == null) continue;
+                        org.json.JSONObject bo = new org.json.JSONObject();
+                        bo.put("id", b.id);
+                        bo.put("boq_name", b.boqName != null ? b.boqName : "");
+                        bo.put("task_name", b.taskName != null ? b.taskName : "");
+                        bArr.put(bo);
+                    }
+                    o.put("boqs", bArr);
+                }
                 arr.put(o);
             }
             prefs.edit()
@@ -197,7 +220,22 @@ public final class SessionPrefs {
                 if (o == null) continue;
                 String name = o.optString("name", "");
                 if (name.isEmpty()) continue;
-                out.add(new Project(o.optString("id", ""), name, o.optString("break_hours", "")));
+                Project p = new Project(o.optString("id", ""), name, o.optString("break_hours", ""));
+                p.boqCount = o.optInt("boq_count", 0);
+                org.json.JSONArray bArr = o.optJSONArray("boqs");
+                if (bArr != null) {
+                    for (int j = 0; j < bArr.length(); j++) {
+                        org.json.JSONObject bo = bArr.optJSONObject(j);
+                        if (bo != null) {
+                            p.boqs.add(new Project.Boq(
+                                bo.optInt("id"),
+                                bo.optString("boq_name"),
+                                bo.optString("task_name")
+                            ));
+                        }
+                    }
+                }
+                out.add(p);
             }
         } catch (Exception ignored) {
         }

@@ -254,4 +254,82 @@ public class LocationVerificationFlowTest {
         );
         assertFalse("Far coordinates must not match, triggering fallback", farInside);
     }
+
+    @Test
+    public void testProjectWithBoqsParsingAndFormatting() throws Exception {
+        String jsonStr = "{\n" +
+                "  \"status\":\"success\",\n" +
+                "  \"uid\":5,\n" +
+                "  \"username\":\"supervisor1\",\n" +
+                "  \"projects\":[\n" +
+                "    {\n" +
+                "      \"id\":12,\n" +
+                "      \"projname\":\"RST Site\",\n" +
+                "      \"boqs\":[\n" +
+                "        {\"id\":5,\"boq_name\":\"RST\",\"task_name\":\"Test\"}\n" +
+                "      ],\n" +
+                "      \"boq_count\":1\n" +
+                "    },\n" +
+                "    {\n" +
+                "      \"id\":9,\n" +
+                "      \"projname\":\"SMCS HEAD OFFICE\",\n" +
+                "      \"boqs\":[\n" +
+                "        {\"id\":1,\"boq_name\":\"FSCO/KCC/25/475\",\"task_name\":\"Electrical Supply and Execution Works\"}\n" +
+                "      ],\n" +
+                "      \"boq_count\":1\n" +
+                "    }\n" +
+                "  ]\n" +
+                "}";
+
+        org.json.JSONObject response = new org.json.JSONObject(jsonStr);
+        assertEquals("success", response.getString("status"));
+        org.json.JSONArray projectsArray = response.getJSONArray("projects");
+        assertEquals(2, projectsArray.length());
+
+        // Parse Project 1
+        org.json.JSONObject p1Obj = projectsArray.getJSONObject(0);
+        Project p1 = new Project(p1Obj.optString("id"), p1Obj.optString("projname"), "");
+        p1.boqCount = p1Obj.optInt("boq_count");
+        org.json.JSONArray boqs1 = p1Obj.optJSONArray("boqs");
+        assertNotNull(boqs1);
+        assertEquals(1, boqs1.length());
+        org.json.JSONObject b1Obj = boqs1.getJSONObject(0);
+        p1.boqs.add(new Project.Boq(b1Obj.optInt("id"), b1Obj.optString("boq_name"), b1Obj.optString("task_name")));
+
+        assertEquals("12", p1.id);
+        assertEquals("RST Site", p1.name);
+        assertEquals(1, p1.boqCount);
+        assertEquals(1, p1.boqs.size());
+        assertEquals("RST", p1.getPrimaryBoqName());
+        assertEquals("Test", p1.getPrimaryTaskName());
+        assertEquals("RST Site (RST)", p1.toString());
+
+        // Parse Project 2
+        org.json.JSONObject p2Obj = projectsArray.getJSONObject(1);
+        Project p2 = new Project(p2Obj.optString("id"), p2Obj.optString("projname"), "");
+        p2.boqCount = p2Obj.optInt("boq_count");
+        org.json.JSONArray boqs2 = p2Obj.optJSONArray("boqs");
+        assertNotNull(boqs2);
+        assertEquals(1, boqs2.length());
+        org.json.JSONObject b2Obj = boqs2.getJSONObject(0);
+        p2.boqs.add(new Project.Boq(b2Obj.optInt("id"), b2Obj.optString("boq_name"), b2Obj.optString("task_name")));
+
+        assertEquals("9", p2.id);
+        assertEquals("SMCS HEAD OFFICE", p2.name);
+        assertEquals("FSCO/KCC/25/475", p2.getPrimaryBoqName());
+        assertEquals("SMCS HEAD OFFICE (FSCO/KCC/25/475)", p2.toString());
+    }
+
+    @Test
+    public void testProjectWithoutBoqsFallbackFormatting() {
+        Project legacy = new Project("12", "RST Site", "");
+        assertEquals("RST Site", legacy.getPrimaryBoqName());
+        assertEquals("", legacy.getPrimaryTaskName());
+        assertEquals("RST Site", legacy.toString());
+
+        Project sameName = new Project("5", "RST", "");
+        sameName.boqs.add(new Project.Boq(1, "RST", "General"));
+        // When boq_name equals project name, avoid redundant (RST)
+        assertEquals("RST", sameName.toString());
+    }
 }
