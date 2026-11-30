@@ -48,9 +48,18 @@ public class ProjectApiHelper {
 
                             String desc = obj.optString("project_description", "");
                             String locName = obj.optString("location_name", obj.optString("locationname", ""));
-                            String displayName = (!desc.isEmpty() && !desc.equalsIgnoreCase(code))
-                                    ? (code + " - " + desc)
-                                    : code;
+
+                            JSONArray boqArr = obj.optJSONArray("boq");
+                            if (boqArr == null) boqArr = obj.optJSONArray("boqs");
+                            String boqName = "";
+                            if (boqArr != null && boqArr.length() > 0) {
+                                JSONObject firstBoq = boqArr.optJSONObject(0);
+                                if (firstBoq != null) {
+                                    boqName = firstBoq.optString("boq_name", "").trim();
+                                }
+                            }
+
+                            String displayName = !boqName.isEmpty() ? boqName : code;
 
                             ProjectModel pm = new ProjectModel(code, displayName, locName);
                             pm.project_description = desc;

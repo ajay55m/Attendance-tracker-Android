@@ -701,11 +701,13 @@ public class LocationVerifyActivity extends AppActivity {
                             if (proj.isEmpty()) proj = projObj.optString("project_code", "");
                             String id = projObj.optString("id", "");
                             if (proj.isEmpty()) continue;
-                            newProjectsList.add(proj);
                             Project p = new Project(id, proj, projObj.optString("break_hours", ""));
-                            p.boqCount = projObj.optInt("boq_count", 0);
-                            JSONArray boqsArray = projObj.optJSONArray("boqs");
+                            JSONArray boqsArray = projObj.optJSONArray("boq");
+                            if (boqsArray == null) {
+                                boqsArray = projObj.optJSONArray("boqs");
+                            }
                             if (boqsArray != null) {
+                                p.boqCount = boqsArray.length();
                                 for (int j = 0; j < boqsArray.length(); j++) {
                                     JSONObject bObj = boqsArray.optJSONObject(j);
                                     if (bObj == null) continue;
@@ -716,6 +718,8 @@ public class LocationVerifyActivity extends AppActivity {
                                     ));
                                 }
                             }
+                            String displayName = p.toString();
+                            newProjectsList.add(!displayName.isEmpty() ? displayName : proj);
                             projectList.add(p);
                         }
                     }
@@ -809,7 +813,7 @@ public class LocationVerifyActivity extends AppActivity {
 
         Project selectedProject = projectList.get(index);
         if (myProjectSpinner != null && (myProjectSpinner.getText() == null || myProjectSpinner.getText().toString().isEmpty())) {
-            myProjectSpinner.setText(selectedProject.name, false);
+            myProjectSpinner.setText(selectedProject.toString(), false);
         }
         selectedProjectId = selectedProject.id;
         projectId = selectedProject.name;
@@ -965,8 +969,27 @@ public class LocationVerifyActivity extends AppActivity {
 
                         String breakHoursVal = obj.optString("break_hours", "0");
                         Project p = new Project(id, proj, breakHoursVal);
+
+                        JSONArray boqsArray = obj.optJSONArray("boq");
+                        if (boqsArray == null) {
+                            boqsArray = obj.optJSONArray("boqs");
+                        }
+                        if (boqsArray != null) {
+                            p.boqCount = boqsArray.length();
+                            for (int j = 0; j < boqsArray.length(); j++) {
+                                JSONObject bObj = boqsArray.optJSONObject(j);
+                                if (bObj == null) continue;
+                                p.boqs.add(new Project.Boq(
+                                        bObj.optInt("id"),
+                                        bObj.optString("boq_name"),
+                                        bObj.optString("task_name")
+                                ));
+                            }
+                        }
+
+                        String displayName = p.toString();
+                        newProjectsList.add(!displayName.isEmpty() ? displayName : proj);
                         projectList.add(p);
-                        newProjectsList.add(proj);
                     }
 
                     if (projectList.isEmpty()) {
@@ -1097,7 +1120,7 @@ public class LocationVerifyActivity extends AppActivity {
             Project selectedProject = (Project) item;
             LocationVerifyActivity.this.selectedProjectId = selectedProject.id;
             LocationVerifyActivity.this.projectId = selectedProject.name;
-            myProjectSpinner.setText(selectedProject.name, false);
+            myProjectSpinner.setText(selectedProject.toString(), false);
             new SessionPrefs(LocationVerifyActivity.this).saveProject(
                     selectedProject.id, selectedProject.name, selectedProject.breakHours, selectedProject.getPrimaryBoqName());
             fetchGeofenceBoundaries(LocationVerifyActivity.this.selectedProjectId);

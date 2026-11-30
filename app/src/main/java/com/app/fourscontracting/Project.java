@@ -72,11 +72,12 @@ public class Project {
     @Override
     public String toString() {
         if (boqs != null && !boqs.isEmpty()) {
-            String primaryBoq = getPrimaryBoqName();
-            if (!primaryBoq.isEmpty() && !primaryBoq.equalsIgnoreCase(name)) {
-                return name + " (" + primaryBoq + ")";
+            for (Boq b : boqs) {
+                if (b != null && b.boqName != null && !b.boqName.trim().isEmpty()) {
+                    return b.boqName.trim();
+                }
             }
         }
-        return name;
+        return name != null ? name.trim() : "";
     }
 }

@@ -51,6 +51,13 @@ public class ProjectModel {
 
     @Override
     public String toString() {
+        if (boqs != null && !boqs.isEmpty()) {
+            for (BoqModel b : boqs) {
+                if (b != null && b.boq_name != null && !b.boq_name.trim().isEmpty()) {
+                    return b.boq_name.trim();
+                }
+            }
+        }
         String code = getProjectCode();
         String loc = getLocationName();
         String desc = project_description != null ? project_description.trim() : "";

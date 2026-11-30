@@ -302,7 +302,8 @@ public class LocationVerificationFlowTest {
         assertEquals(1, p1.boqs.size());
         assertEquals("RST", p1.getPrimaryBoqName());
         assertEquals("Test", p1.getPrimaryTaskName());
-        assertEquals("RST Site (RST)", p1.toString());
+        // display the boq_name only in dropdown
+        assertEquals("RST", p1.toString());
 
         // Parse Project 2
         org.json.JSONObject p2Obj = projectsArray.getJSONObject(1);
@@ -317,7 +318,8 @@ public class LocationVerificationFlowTest {
         assertEquals("9", p2.id);
         assertEquals("SMCS HEAD OFFICE", p2.name);
         assertEquals("FSCO/KCC/25/475", p2.getPrimaryBoqName());
-        assertEquals("SMCS HEAD OFFICE (FSCO/KCC/25/475)", p2.toString());
+        // display the boq_name only in dropdown
+        assertEquals("FSCO/KCC/25/475", p2.toString());
     }
 
     @Test
@@ -329,8 +331,23 @@ public class LocationVerificationFlowTest {
 
         Project sameName = new Project("5", "RST", "");
         sameName.boqs.add(new Project.Boq(1, "RST", "General"));
-        // When boq_name equals project name, avoid redundant (RST)
         assertEquals("RST", sameName.toString());
+    }
+
+    @Test
+    public void testBoqOnlyDisplayInDropdown() {
+        // Project with BOQ: toString() must return ONLY the boq_name
+        Project p = new Project("9", "SMCS HEAD OFFICE", "30");
+        p.boqs.add(new Project.Boq(1, "FSCO/KCC/25/475", "Electrical Supply"));
+        assertEquals("FSCO/KCC/25/475", p.toString());
+
+        Project pRst = new Project("12", "RST Site", "30");
+        pRst.boqs.add(new Project.Boq(5, "RST", "Test"));
+        assertEquals("RST", pRst.toString());
+
+        // Project without BOQ (boq: []): falls back to project code/name
+        Project emptyBoq = new Project("1", "FSCO/BCC/26/543", "30");
+        assertEquals("FSCO/BCC/26/543", emptyBoq.toString());
     }
 
     @Test

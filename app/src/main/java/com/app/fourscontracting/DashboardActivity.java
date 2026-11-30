@@ -635,29 +635,23 @@ public class DashboardActivity extends AppActivity {
                             seen.add(code.toLowerCase());
                             String desc = projObj.optString("project_description", "");
 
-                            JSONArray boqsArray = projObj.optJSONArray("boqs");
+                            JSONArray boqsArray = projObj.optJSONArray("boq");
+                            if (boqsArray == null) {
+                                boqsArray = projObj.optJSONArray("boqs");
+                            }
                             String boqDetail = "";
                             if (boqsArray != null && boqsArray.length() > 0) {
                                 JSONObject firstBoq = boqsArray.optJSONObject(0);
                                 if (firstBoq != null) {
-                                    String bName = firstBoq.optString("boq_name", "");
-                                    String tName = firstBoq.optString("task_name", "");
-                                    if (!bName.isEmpty() && !bName.equalsIgnoreCase(code)) {
+                                    String bName = firstBoq.optString("boq_name", "").trim();
+                                    if (!bName.isEmpty()) {
                                         boqDetail = bName;
-                                    } else if (!tName.isEmpty()) {
-                                        boqDetail = tName;
                                     }
                                 }
                             }
 
-                            String displayName;
-                            if (!boqDetail.isEmpty()) {
-                                displayName = code + " (" + boqDetail + ")";
-                            } else if (!desc.isEmpty() && !desc.equalsIgnoreCase(code)) {
-                                displayName = code + " - " + desc;
-                            } else {
-                                displayName = code;
-                            }
+                            // display the "boq_name" only in the dropdown name
+                            String displayName = !boqDetail.isEmpty() ? boqDetail : code;
                             newProjectsList.add(displayName);
                         }
                         
