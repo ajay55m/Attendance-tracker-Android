@@ -1580,6 +1580,34 @@ public class SupervisorAttendanceFragment extends Fragment
         }
     }
 
+    /**
+     * Resolves the supervisor's employee ID for self attendance actions, preferring
+     * the explicit employee ID over the account UID when they differ.
+     */
+    public static String resolveSelfEmployeeId(AttendanceRecordModel record, String supervisorEmpId,
+                                               int sessionEmpId, String supervisorUid) {
+        String uidClean = supervisorUid != null ? supervisorUid.trim() : "";
+        String knownEmpId = isValidNonZeroId(supervisorEmpId) ? supervisorEmpId.trim()
+                : (sessionEmpId > 0 ? String.valueOf(sessionEmpId) : "");
+        String recEmpId = record != null && record.getEmpId() != null ? record.getEmpId().trim() : "";
+
+        if (isValidNonZeroId(recEmpId)) {
+            if (!recEmpId.equalsIgnoreCase(uidClean) || knownEmpId.isEmpty()) {
+                return recEmpId;
+            }
+        }
+        if (!knownEmpId.isEmpty()) {
+            return knownEmpId;
+        }
+        return uidClean;
+    }
+
+    private static boolean isValidNonZeroId(String val) {
+        if (val == null) return false;
+        String t = val.trim();
+        return !t.isEmpty() && !"0".equals(t) && !"--".equals(t) && !"null".equalsIgnoreCase(t);
+    }
+
     @Override
     public void onTimeOutClicked(AttendanceRecordModel record) {
         Context context = getContext();
@@ -1594,7 +1622,8 @@ public class SupervisorAttendanceFragment extends Fragment
         String sUid = getSupervisorUid();
         String targetWorkerId = "";
         if (isSupervisorSelfRecord(record)) {
-            targetWorkerId = sUid;
+            int sessionEmpId = new SessionManager(context).getEmpId();
+            targetWorkerId = resolveSelfEmployeeId(record, supervisorEmpId, sessionEmpId, sUid);
         } else {
             targetWorkerId = com.app.fourscontracting.controller.labour.ManageAttendanceFragment.resolveTargetWorkerId(record, sUid);
         }

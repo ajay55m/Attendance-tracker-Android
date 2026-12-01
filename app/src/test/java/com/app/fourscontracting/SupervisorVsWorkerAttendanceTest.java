@@ -177,4 +177,31 @@ public class SupervisorVsWorkerAttendanceTest {
         assertFalse("Move button must be GONE while Shift 2 movement is active", canMoveSite);
         assertTrue("Move Out button must be VISIBLE while Shift 2 movement is active", canMoveOut);
     }
+
+    @Test
+    public void testSelfHistoryCheckOut_prefersSupervisorEmpIdOverUid() {
+        String supervisorUid = "141";
+        String supervisorEmpId = "31";
+
+        AttendanceRecordModel selfRecordWithEmpId = new AttendanceRecordModel(
+                "2233", supervisorUid, supervisorEmpId, "Supervisor", "Site A",
+                "08:00:00", "", 0.0, true, false, "in.jpg", ""
+        );
+        assertEquals("31", com.app.fourscontracting.controller.labour.SupervisorAttendanceFragment
+                .resolveSelfEmployeeId(selfRecordWithEmpId, supervisorEmpId, 31, supervisorUid));
+
+        AttendanceRecordModel selfRecordDefaultedToUid = new AttendanceRecordModel(
+                "2233", supervisorUid, supervisorUid, "Supervisor", "Site A",
+                "08:00:00", "", 0.0, true, false, "in.jpg", ""
+        );
+        assertEquals("31", com.app.fourscontracting.controller.labour.SupervisorAttendanceFragment
+                .resolveSelfEmployeeId(selfRecordDefaultedToUid, "", 31, supervisorUid));
+
+        AttendanceRecordModel selfRecordWithoutSeparateEmpId = new AttendanceRecordModel(
+                "2233", supervisorUid, "", "Supervisor", "Site A",
+                "08:00:00", "", 0.0, true, false, "in.jpg", ""
+        );
+        assertEquals("141", com.app.fourscontracting.controller.labour.SupervisorAttendanceFragment
+                .resolveSelfEmployeeId(selfRecordWithoutSeparateEmpId, "", 0, supervisorUid));
+    }
 }

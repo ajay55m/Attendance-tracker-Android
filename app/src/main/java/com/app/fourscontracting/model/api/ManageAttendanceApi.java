@@ -180,7 +180,11 @@ public class ManageAttendanceApi {
                                 uIdVal = !uid.isEmpty() ? uid : "";
                             }
                             if (eIdVal.isEmpty()) {
-                                eIdVal = !uIdVal.isEmpty() ? uIdVal : uid;
+                                if (session != null && session.getEmpId() > 0) {
+                                    eIdVal = String.valueOf(session.getEmpId());
+                                } else {
+                                    eIdVal = !uIdVal.isEmpty() ? uIdVal : uid;
+                                }
                             }
                             if (uIdVal.isEmpty()) {
                                 uIdVal = eIdVal;
