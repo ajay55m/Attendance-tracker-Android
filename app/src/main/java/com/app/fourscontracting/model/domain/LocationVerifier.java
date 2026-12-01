@@ -128,5 +128,61 @@ public class LocationVerifier {
         }
         return null;
     }
+
+    /** Result of evaluating a GPS point against a single site bounding box or point. */
+    public static final class GeofenceEvaluation {
+        public final boolean matched;
+        public final boolean isBoxMatch;
+        public final float distanceToCenter;
+        public final double centerLat;
+        public final double centerLon;
+
+        public GeofenceEvaluation(boolean matched, boolean isBoxMatch, float distanceToCenter,
+                                  double centerLat, double centerLon) {
+            this.matched = matched;
+            this.isBoxMatch = isBoxMatch;
+            this.distanceToCenter = distanceToCenter;
+            this.centerLat = centerLat;
+            this.centerLon = centerLon;
+        }
+    }
+
+    /**
+     * Unified boundary evaluator used by both live sampling and final site verification.
+     * Combines center-radius matching and bounding-box edge tolerance using adaptive GPS accuracy.
+     */
+    public static GeofenceEvaluation evaluateSiteBoundary(double liveLat, double liveLon, float liveAccuracy,
+                                                            double dbLat, double dbLon,
+                                                            double maxLat, double maxLon) {
+        boolean hasBoundaryBox = (maxLat != 0.0) && (maxLon != 0.0);
+
+        double minLat = hasBoundaryBox ? Math.min(dbLat, maxLat) : dbLat;
+        double maxLatBound = hasBoundaryBox ? Math.max(dbLat, maxLat) : dbLat;
+        double minLon = hasBoundaryBox ? Math.min(dbLon, maxLon) : dbLon;
+        double maxLonBound = hasBoundaryBox ? Math.max(dbLon, maxLon) : dbLon;
+
+        double centerLat = hasBoundaryBox ? (minLat + maxLatBound) / 2.0 : dbLat;
+        double centerLon = hasBoundaryBox ? (minLon + maxLonBound) / 2.0 : dbLon;
+
+        float distanceToCenter = distanceBetween(liveLat, liveLon, centerLat, centerLon);
+        float boxHalfDiagonal = hasBoundaryBox
+                ? distanceBetween(centerLat, centerLon, maxLatBound, maxLonBound)
+                : 0f;
+
+        float accuracyBuffer = Math.min(Math.max(0f, liveAccuracy) * 0.75f, 150.0f);
+        float effectiveRadius = (hasBoundaryBox ? boxHalfDiagonal : 0f) + 30.0f + accuracyBuffer;
+        boolean isCenterMatch = distanceToCenter <= effectiveRadius;
+
+        double bufferMeters = 30.0 + accuracyBuffer;
+        double latBuffer = bufferMeters / 111111.0;
+        double cosLat = Math.max(0.1, Math.cos(Math.toRadians(liveLat)));
+        double lngBuffer = bufferMeters / (111111.0 * cosLat);
+
+        boolean isBoxMatch = hasBoundaryBox
+                && liveLat >= (minLat - latBuffer) && liveLat <= (maxLatBound + latBuffer)
+                && liveLon >= (minLon - lngBuffer) && liveLon <= (maxLonBound + lngBuffer);
+
+        return new GeofenceEvaluation(isCenterMatch || isBoxMatch, isBoxMatch, distanceToCenter, centerLat, centerLon);
+    }
 }
 

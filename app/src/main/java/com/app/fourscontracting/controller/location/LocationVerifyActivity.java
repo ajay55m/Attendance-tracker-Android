@@ -176,7 +176,10 @@ public class LocationVerifyActivity extends AppActivity {
     private TextView tvAccuracyBadge;
     private TextView tvSelectedLocation;
     private View containerSuccess, containerFailure;
-    private Button btnBlueprintProceed, btnBlueprintRetry, btnBlueprintLeave, btnBlueprintReselect;
+    private Button btnBlueprintProceed, btnBlueprintRetry, btnBlueprintLeave, btnBlueprintReselect, btnBlueprintViewMap;
+    private double failureMapLat = Double.NaN;
+    private double failureMapLon = Double.NaN;
+    private String failureMapLabel = "";
 
     private TextView tvVerifyUserName;
     private TextView tvVerifyDateTime;
@@ -493,6 +496,7 @@ public class LocationVerifyActivity extends AppActivity {
                 btnBlueprintRetry = blueprintOverlay.findViewById(R.id.btn_blueprint_retry);
                 btnBlueprintLeave = blueprintOverlay.findViewById(R.id.btn_blueprint_leave);
                 btnBlueprintReselect = blueprintOverlay.findViewById(R.id.btn_blueprint_reselect);
+                btnBlueprintViewMap = blueprintOverlay.findViewById(R.id.btn_blueprint_view_map);
                 tvSelectedLocation = blueprintOverlay.findViewById(R.id.blueprint_selected_location);
                 tvBlueprintEmpName = blueprintOverlay.findViewById(R.id.tv_blueprint_emp_name);
                 tvBlueprintDateTime = blueprintOverlay.findViewById(R.id.tv_blueprint_datetime);
@@ -697,7 +701,7 @@ public class LocationVerifyActivity extends AppActivity {
         }
 
         // Silent background update from server
-        String getProjectsUrl = "https://4scontracting.com/SMCS_APP/fcm_app/getprojects.php?uid=" + uid;
+        String getProjectsUrl = com.app.fourscontracting.model.api.ApiConfig.APEX_GET_PROJECTS + "?uid=" + uid;
 
         JsonObjectRequest getProjectsRequest = new JsonObjectRequest(Request.Method.GET, getProjectsUrl, null,
             response -> {
@@ -858,7 +862,7 @@ public class LocationVerifyActivity extends AppActivity {
         btnVerify.setEnabled(false);
         btnVerify.setText("Scanning site locations...");
 
-        String url = "https://4scontracting.com/SMCS_APP/fcm_app/get_locations.php";
+        String url = com.app.fourscontracting.model.api.ApiConfig.GET_LOCATIONS;
 
         // Fast batch fetch: get_locations.php returns all site locations in a single call when project_id is empty
         StringRequest request = new StringRequest(Request.Method.POST, url, response -> {
@@ -866,50 +870,27 @@ public class LocationVerifyActivity extends AppActivity {
                 JSONArray array = new JSONArray(response);
                 for (int i = 0; i < array.length(); i++) {
                     JSONObject obj = array.getJSONObject(i);
-                    String pId = obj.optString("id", "");
-                    String pCode = obj.optString("project_code", obj.optString("projname", ""));
-                    if (("12".equals(pId) || "RST".equalsIgnoreCase(pCode)) && obj.optDouble("latitude", 0.0) == 0.0) {
-                        obj.put("latitude", 8.18633539028384);
-                        obj.put("longitude", 77.4253174576706);
-                        obj.put("max_latitude", 8.18733539);
-                        obj.put("max_longtitude", 77.42631746);
-                    }
+                    applyTestSiteFallbackIfNeeded(obj);
                     locationData.add(obj);
                 }
             } catch (Exception e) {
                 e.printStackTrace();
             } finally {
                 if (locationData.isEmpty()) {
-                    try {
-                        JSONObject testSite = new JSONObject();
-                        testSite.put("id", "12");
-                        testSite.put("projectid", "12");
-                        testSite.put("projname", "RST");
-                        testSite.put("project_code", "RST");
-                        testSite.put("latitude", 8.18633539028384);
-                        testSite.put("longitude", 77.4253174576706);
-                        testSite.put("max_latitude", 8.18733539);
-                        testSite.put("max_longtitude", 77.42631746);
+                    JSONObject testSite = createDefaultTestSite();
+                    if (testSite != null) {
                         locationData.add(testSite);
-                    } catch (Exception ignored) {}
+                    }
                 }
                 onAllGeofencesLoaded();
             }
         }, error -> {
             error.printStackTrace();
             if (locationData.isEmpty()) {
-                try {
-                    JSONObject testSite = new JSONObject();
-                    testSite.put("id", "12");
-                    testSite.put("projectid", "12");
-                    testSite.put("projname", "RST");
-                    testSite.put("project_code", "RST");
-                    testSite.put("latitude", 8.18633539028384);
-                    testSite.put("longitude", 77.4253174576706);
-                    testSite.put("max_latitude", 8.18733539);
-                    testSite.put("max_longtitude", 77.42631746);
+                JSONObject testSite = createDefaultTestSite();
+                if (testSite != null) {
                     locationData.add(testSite);
-                } catch (Exception ignored) {}
+                }
             }
             onAllGeofencesLoaded();
         }) {
@@ -957,7 +938,7 @@ public class LocationVerifyActivity extends AppActivity {
 
     /** Soft merge break_hours from get_project_name.php — dropdown already visible. */
     private void enrichBreakHoursInBackground(final List<Project> projectList) {
-        String url = "https://4scontracting.com/SMCS_APP/fcm_app/get_project_name.php";
+        String url = com.app.fourscontracting.model.api.ApiConfig.GET_PROJECT_NAME;
         JsonArrayRequest request = new JsonArrayRequest(Request.Method.GET, url, null,
             response -> {
                 try {
@@ -1004,7 +985,7 @@ public class LocationVerifyActivity extends AppActivity {
         if (progressProjectsLoading != null) {
             progressProjectsLoading.setVisibility(View.VISIBLE);
         }
-        String url = "https://4scontracting.com/SMCS_APP/fcm_app/get_locations.php";
+        String url = com.app.fourscontracting.model.api.ApiConfig.GET_LOCATIONS;
 
         StringRequest request = new StringRequest(Request.Method.POST, url,
             response -> {
@@ -1314,36 +1295,21 @@ public class LocationVerifyActivity extends AppActivity {
         locationData.clear();
         btnVerify.setEnabled(false);
         btnVerify.setText("Verify GPS Check");
-        String url = "https://4scontracting.com/SMCS_APP/fcm_app/get_locations.php";
+        String url = com.app.fourscontracting.model.api.ApiConfig.GET_LOCATIONS;
         StringRequest request = new StringRequest(Request.Method.POST, url, response -> {
             try {
                 JSONArray array = new JSONArray(response);
                 for (int i = 0; i < array.length(); i++) {
                     JSONObject obj = array.getJSONObject(i);
-                    String pId = obj.optString("id", "");
-                    String pCode = obj.optString("project_code", obj.optString("projname", ""));
-                    if (("12".equals(pId) || "RST".equalsIgnoreCase(pCode)) && obj.optDouble("latitude", 0.0) == 0.0) {
-                        obj.put("latitude", 8.18633539028384);
-                        obj.put("longitude", 77.4253174576706);
-                        obj.put("max_latitude", 8.18733539);
-                        obj.put("max_longtitude", 77.42631746);
-                    }
+                    applyTestSiteFallbackIfNeeded(obj);
                     locationData.add(obj);
                 }
                 
                 if (locationData.isEmpty() && ("12".equals(projId) || "RST".equalsIgnoreCase(projId))) {
-                    try {
-                        JSONObject testSite = new JSONObject();
-                        testSite.put("id", "12");
-                        testSite.put("projectid", "12");
-                        testSite.put("projname", "RST");
-                        testSite.put("project_code", "RST");
-                        testSite.put("latitude", 8.18633539028384);
-                        testSite.put("longitude", 77.4253174576706);
-                        testSite.put("max_latitude", 8.18733539);
-                        testSite.put("max_longtitude", 77.42631746);
+                    JSONObject testSite = createDefaultTestSite();
+                    if (testSite != null) {
                         locationData.add(testSite);
-                    } catch (Exception ignored) {}
+                    }
                 }
                 
                 if (!locationData.isEmpty()) {
@@ -1916,6 +1882,15 @@ public class LocationVerifyActivity extends AppActivity {
                     isInitialVerify = false;
                     loadAllProjectNames();
                 });
+            }
+
+            if (btnBlueprintViewMap != null) {
+                if (!Double.isNaN(failureMapLat) && !Double.isNaN(failureMapLon)) {
+                    btnBlueprintViewMap.setVisibility(View.VISIBLE);
+                    btnBlueprintViewMap.setOnClickListener(v -> openFailureLocationInMaps(failureMapLat, failureMapLon, failureMapLabel));
+                } else {
+                    btnBlueprintViewMap.setVisibility(View.GONE);
+                }
             }
             
             btnBlueprintLeave.setOnClickListener(v -> {
@@ -2533,6 +2508,10 @@ public class LocationVerifyActivity extends AppActivity {
             float liveAccuracy = location.getAccuracy();
             Log.d("GPS_FIX", "Fetched Lat: " + liveLat + " Lng: " + liveLon + " Accuracy: " + liveAccuracy);
 
+            failureMapLat = Double.NaN;
+            failureMapLon = Double.NaN;
+            failureMapLabel = "";
+
             if (locationData.isEmpty()) {
                 showBlueprintFailure(AppMessages.NO_SITE_LOCATIONS, liveAccuracy);
                 return;
@@ -2543,35 +2522,18 @@ public class LocationVerifyActivity extends AppActivity {
             String matchType = "";
             String matchedPointName = "";
 
-            JSONObject closestLoc = null;
             float minDistanceToClosestSite = Float.MAX_VALUE;
             String closestSiteName = "";
+            double closestCenterLat = Double.NaN;
+            double closestCenterLon = Double.NaN;
 
             for (JSONObject loc : locationData) {
                 try {
-                    double dbLat = loc.optDouble("latitude", 0.0);
-                    double dbLon = loc.optDouble("longitude", 0.0);
-                    double maxLat = loc.optDouble("max_latitude", 0.0);
-                    double maxLon = loc.optDouble("max_longtitude", 0.0);
-                    if (maxLon == 0.0) {
-                        maxLon = loc.optDouble("max_longitude", 0.0);
+                    double[] coords = extractSiteCoordinates(loc);
+                    if (coords == null) {
+                        continue;
                     }
                     String tempId = loc.optString("projectid", loc.optString("id", ""));
-                    String pCode = loc.optString("project_code", loc.optString("projname", ""));
-
-                    // Auto-attach testing coordinates for RST (project 12) if unconfigured
-                    if (dbLat == 0.0 && dbLon == 0.0) {
-                        if ("12".equals(tempId) || "RST".equalsIgnoreCase(pCode)) {
-                            dbLat = 8.18633539028384;
-                            dbLon = 77.4253174576706;
-                            if (maxLat == 0.0 && maxLon == 0.0) {
-                                maxLat = 8.18733539;
-                                maxLon = 77.42631746;
-                            }
-                        } else {
-                            continue;
-                        }
-                    }
 
                     if (lockedLocationId != null && !lockedLocationId.trim().isEmpty()) {
                         String target = lockedLocationId.trim();
@@ -2582,49 +2544,21 @@ public class LocationVerifyActivity extends AppActivity {
                         }
                     }
 
-                    boolean hasBoundaryBox = (maxLat != 0.0) && (maxLon != 0.0);
-
-                    double minLat = hasBoundaryBox ? Math.min(dbLat, maxLat) : dbLat;
-                    double maxLatBound = hasBoundaryBox ? Math.max(dbLat, maxLat) : dbLat;
-                    double minLon = hasBoundaryBox ? Math.min(dbLon, maxLon) : dbLon;
-                    double maxLonBound = hasBoundaryBox ? Math.max(dbLon, maxLon) : dbLon;
-
-                    double centerLat = hasBoundaryBox ? (minLat + maxLatBound) / 2.0 : dbLat;
-                    double centerLon = hasBoundaryBox ? (minLon + maxLonBound) / 2.0 : dbLon;
-
-                    float[] centerDistResults = new float[1];
-                    Location.distanceBetween(liveLat, liveLon, centerLat, centerLon, centerDistResults);
-                    float distanceToCenter = centerDistResults[0];
-
-                    float boxHalfDiagonal = 0f;
-                    if (hasBoundaryBox) {
-                        float[] diagResults = new float[1];
-                        Location.distanceBetween(centerLat, centerLon, maxLatBound, maxLonBound, diagResults);
-                        boxHalfDiagonal = diagResults[0];
-                    }
+                    com.app.fourscontracting.model.domain.LocationVerifier.GeofenceEvaluation eval =
+                            com.app.fourscontracting.model.domain.LocationVerifier.evaluateSiteBoundary(
+                                    liveLat, liveLon, liveAccuracy,
+                                    coords[0], coords[1], coords[2], coords[3]);
 
                     String locName = loc.optString("projname", loc.optString("locationname", loc.optString("location_name", loc.optString("name", ""))));
 
-                    if (distanceToCenter < minDistanceToClosestSite) {
-                        minDistanceToClosestSite = distanceToCenter;
-                        closestLoc = loc;
+                    if (eval.distanceToCenter < minDistanceToClosestSite) {
+                        minDistanceToClosestSite = eval.distanceToCenter;
                         closestSiteName = locName;
+                        closestCenterLat = eval.centerLat;
+                        closestCenterLon = eval.centerLon;
                     }
 
-                    // Adaptive tolerance buffer incorporating boundary size, 30m base tolerance, and 75% of GPS accuracy
-                    float accuracyBuffer = Math.min(liveAccuracy * 0.75f, 150.0f);
-                    float effectiveRadius = (hasBoundaryBox ? boxHalfDiagonal : 0f) + 30.0f + accuracyBuffer;
-                    boolean isCenterMatch = distanceToCenter <= effectiveRadius;
-
-                    double bufferMeters = 30.0 + accuracyBuffer;
-                    double latBuffer = bufferMeters / 111111.0;
-                    double lngBuffer = bufferMeters / (111111.0 * Math.cos(Math.toRadians(liveLat)));
-
-                    boolean isBoxMatch = hasBoundaryBox &&
-                            (liveLat >= (minLat - latBuffer) && liveLat <= (maxLatBound + latBuffer) &&
-                             liveLon >= (minLon - lngBuffer) && liveLon <= (maxLonBound + lngBuffer));
-
-                    if (isCenterMatch || isBoxMatch) {
+                    if (eval.matched) {
                         verified = true;
                         matchedPointId = loc.optString("id", tempId);
                         if (matchedPointId.isEmpty()) {
@@ -2640,9 +2574,9 @@ public class LocationVerifyActivity extends AppActivity {
                             myProjectSpinner.setText(matchedPointName, false);
                         }
                         new SessionPrefs(this).saveProject(selectedProjectId, matchedPointName, loc.optString("break_hours", ""));
-                        matchType = isBoxMatch ? "Authorized site matched: " + matchedPointName
-                                : "Site matched: " + matchedPointName + " (" + Math.round(distanceToCenter) + "m from center).";
-                        Log.d("GPS", "Matched Site for ID " + tempId + " (" + matchedPointName + "): dist=" + distanceToCenter + "m");
+                        matchType = eval.isBoxMatch ? "Authorized site matched: " + matchedPointName
+                                : "Site matched: " + matchedPointName + " (" + Math.round(eval.distanceToCenter) + "m from center).";
+                        Log.d("GPS", "Matched Site for ID " + tempId + " (" + matchedPointName + "): dist=" + eval.distanceToCenter + "m");
                         break;
                     }
                 } catch (Exception e) {
@@ -2656,6 +2590,15 @@ public class LocationVerifyActivity extends AppActivity {
                 showBlueprintSuccess(matchType, matchedPointId, matchedPointName, liveLat, liveLon, liveAccuracy);
             } else {
                 RuntimeLogger.log(this, currentUserId, "DEBUG", "Geofence", "FAIL: User outside boundary (GPS: " + liveLat + ", " + liveLon + ")");
+                if (!Double.isNaN(closestCenterLat) && !Double.isNaN(closestCenterLon)) {
+                    failureMapLat = closestCenterLat;
+                    failureMapLon = closestCenterLon;
+                    failureMapLabel = !closestSiteName.isEmpty() ? closestSiteName : "Project Site";
+                } else {
+                    failureMapLat = liveLat;
+                    failureMapLon = liveLon;
+                    failureMapLabel = "Current GPS";
+                }
                 String liveCoordsStr = String.format(java.util.Locale.US, "%.6f, %.6f", liveLat, liveLon);
                 if (!closestSiteName.isEmpty() && minDistanceToClosestSite < 100000) {
                     projectId = closestSiteName;
@@ -2738,7 +2681,7 @@ public class LocationVerifyActivity extends AppActivity {
                     return;
                 }
 
-                String urlString = "https://4scontracting.com/SMCS_APP/subcontractor/submit_attendance.php";
+                String urlString = com.app.fourscontracting.model.api.ApiConfig.SUBMIT_ATTENDANCE_LEGACY;
                 java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new java.net.URL(urlString).openConnection();
                 connection.setDoInput(true);
                 connection.setDoOutput(true);
@@ -2870,57 +2813,84 @@ public class LocationVerifyActivity extends AppActivity {
         }
     }
 
+    private void applyTestSiteFallbackIfNeeded(JSONObject obj) {
+        if (obj == null) return;
+        try {
+            String pId = obj.optString("id", obj.optString("projectid", ""));
+            String pCode = obj.optString("project_code", obj.optString("projname", ""));
+            if (("12".equals(pId) || "RST".equalsIgnoreCase(pCode)) && obj.optDouble("latitude", 0.0) == 0.0) {
+                obj.put("latitude", 8.18633539028384);
+                obj.put("longitude", 77.4253174576706);
+                obj.put("max_latitude", 8.18733539);
+                obj.put("max_longtitude", 77.42631746);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private JSONObject createDefaultTestSite() {
+        try {
+            JSONObject testSite = new JSONObject();
+            testSite.put("id", "12");
+            testSite.put("projectid", "12");
+            testSite.put("projname", "RST");
+            testSite.put("project_code", "RST");
+            applyTestSiteFallbackIfNeeded(testSite);
+            return testSite;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private double[] extractSiteCoordinates(JSONObject siteObj) {
+        if (siteObj == null) return null;
+        double dbLat = siteObj.optDouble("latitude", 0.0);
+        double dbLon = siteObj.optDouble("longitude", 0.0);
+        double maxLat = siteObj.optDouble("max_latitude", 0.0);
+        double maxLon = siteObj.optDouble("max_longtitude", 0.0);
+        if (maxLon == 0.0) {
+            maxLon = siteObj.optDouble("max_longitude", 0.0);
+        }
+        if (dbLat == 0.0 && dbLon == 0.0) {
+            String tempId = siteObj.optString("projectid", siteObj.optString("id", ""));
+            String pCode = siteObj.optString("project_code", siteObj.optString("projname", ""));
+            if ("12".equals(tempId) || "RST".equalsIgnoreCase(pCode)) {
+                dbLat = 8.18633539028384;
+                dbLon = 77.4253174576706;
+                if (maxLat == 0.0 && maxLon == 0.0) {
+                    maxLat = 8.18733539;
+                    maxLon = 77.42631746;
+                }
+            } else {
+                return null;
+            }
+        }
+        return new double[]{dbLat, dbLon, maxLat, maxLon};
+    }
+
+    private void openFailureLocationInMaps(double lat, double lon, String label) {
+        try {
+            String encodedLabel = android.net.Uri.encode(label != null ? label : "Site");
+            Uri geoUri = Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", lat, lon, lat, lon, encodedLabel));
+            Intent mapIntent = new Intent(Intent.ACTION_VIEW, geoUri);
+            if (mapIntent.resolveActivity(getPackageManager()) != null) {
+                startActivity(mapIntent);
+                return;
+            }
+            Uri webUri = Uri.parse(String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", lat, lon));
+            startActivity(new Intent(Intent.ACTION_VIEW, webUri));
+        } catch (Exception e) {
+            Toast.makeText(this, "No maps app available to open location", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private boolean isLocationInsideSite(Location loc, JSONObject siteObj) {
         if (loc == null || siteObj == null) return false;
         try {
-            double dbLat = siteObj.optDouble("latitude", 0.0);
-            double dbLon = siteObj.optDouble("longitude", 0.0);
-            String pId = siteObj.optString("id", siteObj.optString("projectid", ""));
-            String pCode = siteObj.optString("project_code", siteObj.optString("projname", ""));
-            if (dbLat == 0.0 && dbLon == 0.0) {
-                if ("12".equals(pId) || "RST".equalsIgnoreCase(pCode)) {
-                    dbLat = 8.18633539028384;
-                    dbLon = 77.4253174576706;
-                }
-            }
-            double maxLat = siteObj.optDouble("max_latitude", 0.0);
-            double maxLon = siteObj.optDouble("max_longtitude", 0.0);
-            if (maxLon == 0.0) {
-                maxLon = siteObj.optDouble("max_longitude", 0.0);
-            }
-            boolean hasBoundaryBox = (maxLat != 0.0) && (maxLon != 0.0);
-            double minLat = hasBoundaryBox ? Math.min(dbLat, maxLat) : dbLat;
-            double maxLatBound = hasBoundaryBox ? Math.max(dbLat, maxLat) : dbLat;
-            double minLon = hasBoundaryBox ? Math.min(dbLon, maxLon) : dbLon;
-            double maxLonBound = hasBoundaryBox ? Math.max(dbLon, maxLon) : dbLon;
-
-            double centerLat = hasBoundaryBox ? (minLat + maxLatBound) / 2.0 : dbLat;
-            double centerLon = hasBoundaryBox ? (minLon + maxLonBound) / 2.0 : dbLon;
-
-            float[] centerDistResults = new float[1];
-            Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), centerLat, centerLon, centerDistResults);
-            float distanceToCenter = centerDistResults[0];
-
-            float boxHalfDiagonal = 0f;
-            if (hasBoundaryBox) {
-                float[] diagResults = new float[1];
-                Location.distanceBetween(centerLat, centerLon, maxLatBound, maxLonBound, diagResults);
-                boxHalfDiagonal = diagResults[0];
-            }
-
-            float accuracyBuffer = Math.min(loc.getAccuracy() * 0.75f, 150.0f);
-            float effectiveRadius = (hasBoundaryBox ? boxHalfDiagonal : 0f) + 30.0f + accuracyBuffer;
-            boolean isCenterMatch = distanceToCenter <= effectiveRadius;
-
-            double bufferMeters = 30.0 + accuracyBuffer;
-            double latBuffer = bufferMeters / 111111.0;
-            double lngBuffer = bufferMeters / (111111.0 * Math.cos(Math.toRadians(loc.getLatitude())));
-
-            boolean isBoxMatch = hasBoundaryBox &&
-                    (loc.getLatitude() >= (minLat - latBuffer) && loc.getLatitude() <= (maxLatBound + latBuffer) &&
-                     loc.getLongitude() >= (minLon - lngBuffer) && loc.getLongitude() <= (maxLonBound + lngBuffer));
-
-            return isCenterMatch || isBoxMatch;
+            double[] coords = extractSiteCoordinates(siteObj);
+            if (coords == null) return false;
+            return com.app.fourscontracting.model.domain.LocationVerifier.evaluateSiteBoundary(
+                    loc.getLatitude(), loc.getLongitude(), loc.getAccuracy(),
+                    coords[0], coords[1], coords[2], coords[3]).matched;
         } catch (Exception e) {
             return false;
         }

@@ -69,7 +69,7 @@ public class MainActivity extends AppActivity {
     UserLocalStore userLocalStore;
     String value = "";
     boolean doubleBackToExitPressedOnce = false;
-    String app_server_url = "https://www.4scontracting.com/SMCS_APP/fcm_app/subadminlogin.php";
+    String app_server_url = com.app.fourscontracting.model.api.ApiConfig.SUBADMIN_LOGIN;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -421,7 +421,7 @@ public class MainActivity extends AppActivity {
     private void checkAppVersion() {
         if (!haveNetwork()) return;
 
-        String versionUrl = "https://4scontracting.com/SMCS_APP/fcm_app/version_check.php";
+        String versionUrl = com.app.fourscontracting.model.api.ApiConfig.VERSION_CHECK;
         StringRequest versionRequest = new StringRequest(Request.Method.GET, versionUrl,
             new Response.Listener<String>() {
                 @Override
@@ -434,18 +434,9 @@ public class MainActivity extends AppActivity {
                         } catch (Exception e) {
                             e.printStackTrace();
                         }
-                        
-                        try {
-                            float serverVal = Float.parseFloat(serverVersion);
-                            float currentVal = Float.parseFloat(currentVersion);
-                            
-                            if (serverVal > currentVal) {
-                                showForceUpdateDialog(serverVersion);
-                            }
-                        } catch (NumberFormatException e) {
-                            if (!serverVersion.equals(currentVersion)) {
-                                showForceUpdateDialog(serverVersion);
-                            }
+
+                        if (isNewerVersion(serverVersion, currentVersion)) {
+                            showForceUpdateDialog(serverVersion);
                         }
                     }
                 }
@@ -461,6 +452,39 @@ public class MainActivity extends AppActivity {
         MySingleton.getmInstance(this).addToRequestque(versionRequest);
     }
 
+    /**
+     * Compares dotted version strings segment-by-segment so e.g. "1.10" is newer than "1.3".
+     */
+    public static boolean isNewerVersion(String serverVersion, String currentVersion) {
+        if (serverVersion == null || serverVersion.trim().isEmpty()) return false;
+        String serverClean = serverVersion.trim().replaceFirst("^[vV]", "");
+        String currentClean = currentVersion == null ? "" : currentVersion.trim().replaceFirst("^[vV]", "");
+        if (currentClean.isEmpty()) return true;
+
+        String[] sParts = serverClean.split("\\.");
+        String[] cParts = currentClean.split("\\.");
+        int maxLen = Math.max(sParts.length, cParts.length);
+        boolean parsedAnyNumber = false;
+
+        for (int i = 0; i < maxLen; i++) {
+            String sSeg = i < sParts.length ? sParts[i].replaceAll("[^0-9]", "") : "0";
+            String cSeg = i < cParts.length ? cParts[i].replaceAll("[^0-9]", "") : "0";
+            int sNum = 0;
+            int cNum = 0;
+            if (!sSeg.isEmpty()) {
+                sNum = Integer.parseInt(sSeg);
+                parsedAnyNumber = true;
+            }
+            if (!cSeg.isEmpty()) {
+                cNum = Integer.parseInt(cSeg);
+                parsedAnyNumber = true;
+            }
+            if (sNum > cNum) return true;
+            if (sNum < cNum) return false;
+        }
+        return !parsedAnyNumber && !serverClean.equalsIgnoreCase(currentClean);
+    }
+
     private void showForceUpdateDialog(String newVersion) {
         new androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Update Required")
@@ -469,7 +493,7 @@ public class MainActivity extends AppActivity {
                 @Override
                 public void onClick(android.content.DialogInterface dialog, int which) {
                     try {
-                        Intent browserIntent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://4scontracting.com/SMCS_APP/fcm_app/4S_Contracting.apk"));
+                        Intent browserIntent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(com.app.fourscontracting.model.api.ApiConfig.APK_DOWNLOAD));
                         startActivity(browserIntent);
                     } catch (Exception e) {
                         Toast.makeText(MainActivity.this, "Browser Error: " + e.getMessage(), Toast.LENGTH_SHORT).show();

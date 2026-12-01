@@ -450,4 +450,32 @@ public class LocationVerificationFlowTest {
         assertEquals("24 m", com.app.fourscontracting.model.domain.ProjectPickerHelper.formatDistance(24.2f));
         assertEquals("1.5 km", com.app.fourscontracting.model.domain.ProjectPickerHelper.formatDistance(1500.0f));
     }
+
+    @Test
+    public void testEvaluateSiteBoundary_kuwaitCoordinatesMatchAndReject() {
+        double minLat = 29.3353000;
+        double minLon = 48.0698000;
+        double maxLat = 29.3356600;
+        double maxLon = 48.0702130;
+
+        LocationVerifier.GeofenceEvaluation inside = LocationVerifier.evaluateSiteBoundary(
+                29.3354800, 48.0700065, 26.0f, minLat, minLon, maxLat, maxLon);
+        assertTrue("Center of Kuwait site must match", inside.matched);
+        assertTrue("Center of Kuwait site must satisfy bounding box", inside.isBoxMatch);
+        assertEquals(29.3354800, inside.centerLat, 0.00001);
+        assertEquals(48.0700065, inside.centerLon, 0.00001);
+
+        LocationVerifier.GeofenceEvaluation outside = LocationVerifier.evaluateSiteBoundary(
+                29.3450000, 48.0800000, 26.0f, minLat, minLon, maxLat, maxLon);
+        assertFalse("Point ~1.4 km away must fail boundary check", outside.matched);
+        assertTrue(outside.distanceToCenter > 1000.0f);
+    }
+
+    @Test
+    public void testSemanticVersionComparison_handlesMultiDigitMinorVersions() {
+        assertTrue(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("1.10", "1.3"));
+        assertTrue(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("v2.0.1", "2.0"));
+        assertFalse(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("1.3", "1.10"));
+        assertFalse(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("1.3", "1.3"));
+    }
 }

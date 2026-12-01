@@ -96,6 +96,7 @@ public class LocationActivity extends AppActivity implements LocationListener {
     private float punchAccuracy = -1f;
     private int incomingDeptId = 0;
     private String attendDate = "";
+    private String currentPhotoPath = "";
     private com.app.fourscontracting.controller.location.AttendanceViewModel attendanceViewModel;
 
     @Override
@@ -109,6 +110,7 @@ public class LocationActivity extends AppActivity implements LocationListener {
         outState.putString("saved_attendance_type", attendanceType);
         outState.putString("saved_selected_location_id", selectedLocationId);
         outState.putString("saved_image_path", imagepath);
+        outState.putString("saved_current_photo_path", currentPhotoPath);
         outState.putString("saved_manager_uid", managerUid);
         outState.putBoolean("saved_is_movement", isMovement);
         outState.putDouble("saved_punch_lat", punchLat);
@@ -286,6 +288,7 @@ public class LocationActivity extends AppActivity implements LocationListener {
             attendanceType = savedInstanceState.getString("saved_attendance_type", "IN");
             selectedLocationId = savedInstanceState.getString("saved_selected_location_id", "");
             imagepath = savedInstanceState.getString("saved_image_path", "");
+            currentPhotoPath = savedInstanceState.getString("saved_current_photo_path", "");
             managerUid = savedInstanceState.getString("saved_manager_uid", "");
             isMovement = savedInstanceState.getBoolean("saved_is_movement", false);
             punchLat = savedInstanceState.getDouble("saved_punch_lat", Double.NaN);
@@ -397,7 +400,7 @@ public class LocationActivity extends AppActivity implements LocationListener {
                 if (!AppPermissions.ensureOrGuide(LocationActivity.this, true, false)) {
                     return;
                 }
-                LocationActivity.this.startActivityForResult(new Intent("android.media.action.IMAGE_CAPTURE"), LocationActivity.CAMERA_REQUEST);
+                launchCameraCapture();
             }
         });
 
@@ -407,7 +410,7 @@ public class LocationActivity extends AppActivity implements LocationListener {
                 public void run() {
                     if (!isFinishing() && !isDestroyed()) {
                         if (AppPermissions.ensureOrGuide(LocationActivity.this, true, false)) {
-                            LocationActivity.this.startActivityForResult(new Intent("android.media.action.IMAGE_CAPTURE"), LocationActivity.CAMERA_REQUEST);
+                            launchCameraCapture();
                         }
                     }
                 }
@@ -695,7 +698,7 @@ public class LocationActivity extends AppActivity implements LocationListener {
         Toast.makeText(LocationActivity.this, "uid:"+ userid, Toast.LENGTH_LONG).show();
         Toast.makeText(LocationActivity.this, "projname:"+ projectid, Toast.LENGTH_LONG).show();
 
-        String app_info_url = "https://4scontracting.com/SMCS_APP/fcm_app/saveuserinfo.php";
+        String app_info_url = com.app.fourscontracting.model.api.ApiConfig.SAVE_USER_INFO;
 
         // Now you can save the information (mobileVersion, networkType, latitude, longitude) as needed
         MySingleton.getmInstance(LocationActivity.this).addToRequestque(new StringRequest(1, app_info_url, new Response.Listener<String>() {
@@ -781,39 +784,115 @@ public class LocationActivity extends AppActivity implements LocationListener {
             }
             return;
         }
-        Button savebtn = (Button) findViewById(R.id.saveattendance);
+        final Button savebtn = (Button) findViewById(R.id.saveattendance);
         if (requestCode == CAMERA_REQUEST && resultCode == -1) {
-            if (data != null && data.getExtras() != null) {
-                Bitmap photo = (Bitmap) data.getExtras().get("data");
-                if (photo != null) {
-                    this.imageView1.setImageBitmap(photo);
-                    
-                    // Offload CPU-heavy image compression to a background thread to prevent ANR
-                    new Thread(new Runnable() {
+            final String capturedFilePath = currentPhotoPath;
+            final Bitmap thumbnailFallback = (data != null && data.getExtras() != null)
+                    ? (Bitmap) data.getExtras().get("data") : null;
+
+            if ((capturedFilePath == null || capturedFilePath.isEmpty()) && thumbnailFallback == null) {
+                Toast.makeText(this, "Failed to capture image data", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            // Offload decode, EXIF rotation & JPEG compression to background thread
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    Bitmap resolved = decodeSampledCameraFile(capturedFilePath);
+                    if (resolved == null) {
+                        resolved = thumbnailFallback;
+                    }
+                    if (capturedFilePath != null && !capturedFilePath.isEmpty()) {
+                        try {
+                            new java.io.File(capturedFilePath).delete();
+                        } catch (Exception ignored) {}
+                    }
+                    if (resolved == null) {
+                        runOnUiThread(() -> {
+                            if (!isFinishing() && !isDestroyed()) {
+                                Toast.makeText(LocationActivity.this, "Failed to capture image data", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                        return;
+                    }
+                    final Bitmap previewBmp = getResizedBitmap(resolved, 640);
+                    final String encodedImage = getStringImage(previewBmp != null ? previewBmp : resolved);
+                    if (previewBmp != null && previewBmp != resolved) {
+                        resolved.recycle();
+                    }
+                    runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            final String encodedImage = getStringImage(photo);
-                            runOnUiThread(new Runnable() {
-                                @Override
-                                public void run() {
-                                    if (LocationActivity.this.isFinishing() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && LocationActivity.this.isDestroyed())) {
-                                        return;
-                                    }
-                                    LocationActivity.this.imagepath = encodedImage;
-                                    if (savebtn != null) {
-                                        savebtn.setVisibility(View.VISIBLE);
-                                    }
-                                }
-                            });
+                            if (LocationActivity.this.isFinishing() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && LocationActivity.this.isDestroyed())) {
+                                return;
+                            }
+                            LocationActivity.this.currentPhotoPath = "";
+                            LocationActivity.this.imageView1.setImageBitmap(previewBmp);
+                            LocationActivity.this.imagepath = encodedImage;
+                            if (savebtn != null) {
+                                savebtn.setVisibility(View.VISIBLE);
+                            }
                         }
-                    }).start();
-                } else {
-                    Toast.makeText(this, "Failed to capture image data", Toast.LENGTH_SHORT).show();
+                    });
                 }
-            } else {
-                Toast.makeText(this, "Failed to capture image", Toast.LENGTH_SHORT).show();
-            }
+            }).start();
         }
+    }
+
+    private void launchCameraCapture() {
+        Intent cameraIntent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+        try {
+            java.io.File photoFile = java.io.File.createTempFile("punch_", ".jpg", getCacheDir());
+            currentPhotoPath = photoFile.getAbsolutePath();
+            android.net.Uri photoUri = androidx.core.content.FileProvider.getUriForFile(
+                    this, getPackageName() + ".fileprovider", photoFile);
+            cameraIntent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, photoUri);
+            cameraIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception e) {
+            currentPhotoPath = "";
+        }
+        startActivityForResult(cameraIntent, CAMERA_REQUEST);
+    }
+
+    private Bitmap decodeSampledCameraFile(String path) {
+        if (path == null || path.isEmpty()) return null;
+        java.io.File file = new java.io.File(path);
+        if (!file.exists() || file.length() <= 0L) return null;
+
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, bounds);
+
+        int inSampleSize = 1;
+        int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+        while (maxDim / inSampleSize > 1280) {
+            inSampleSize *= 2;
+        }
+
+        BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+        decodeOpts.inSampleSize = inSampleSize;
+        Bitmap bmp = BitmapFactory.decodeFile(path, decodeOpts);
+        if (bmp == null) return null;
+
+        try {
+            android.media.ExifInterface exif = new android.media.ExifInterface(path);
+            int orientation = exif.getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL);
+            int rotateDeg = 0;
+            if (orientation == android.media.ExifInterface.ORIENTATION_ROTATE_90) rotateDeg = 90;
+            else if (orientation == android.media.ExifInterface.ORIENTATION_ROTATE_180) rotateDeg = 180;
+            else if (orientation == android.media.ExifInterface.ORIENTATION_ROTATE_270) rotateDeg = 270;
+            if (rotateDeg != 0) {
+                android.graphics.Matrix m = new android.graphics.Matrix();
+                m.postRotate(rotateDeg);
+                Bitmap rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                if (rotated != bmp) bmp.recycle();
+                return rotated;
+            }
+        } catch (Exception ignored) {}
+        return bmp;
     }
 
     public String getStringImage(Bitmap bmp) {

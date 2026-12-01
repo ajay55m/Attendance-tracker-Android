@@ -9,13 +9,21 @@ public final class ApiConfig {
     private ApiConfig() {}
 
     public static final String HOST = "https://www.4scontracting.com";
+    public static final String APEX_HOST = "https://4scontracting.com";
     public static final String SMCS_ROOT = HOST + "/SMCS_APP";
     public static final String FCM_APP = SMCS_ROOT + "/fcm_app";
     public static final String SUBCONTRACTOR = SMCS_ROOT + "/subcontractor";
 
     public static final String MULTI_SAVE_TIME_IN = FCM_APP + "/multi-savetimein.php";
     public static final String GET_PROJECTS = FCM_APP + "/getprojects.php";
-    public static final String VERSION_CHECK = FCM_APP + "/version_check.php";
+    public static final String APEX_GET_PROJECTS = APEX_HOST + "/SMCS_APP/fcm_app/getprojects.php";
+    public static final String GET_LOCATIONS = APEX_HOST + "/SMCS_APP/fcm_app/get_locations.php";
+    public static final String GET_PROJECT_NAME = APEX_HOST + "/SMCS_APP/fcm_app/get_project_name.php";
+    public static final String SAVE_USER_INFO = APEX_HOST + "/SMCS_APP/fcm_app/saveuserinfo.php";
+    public static final String APP_LOGGER = APEX_HOST + "/SMCS_APP/fcm_app/app_logger.php";
+    public static final String VERSION_CHECK = APEX_HOST + "/SMCS_APP/fcm_app/version_check.php";
+    public static final String APK_DOWNLOAD = APEX_HOST + "/SMCS_APP/fcm_app/4S_Contracting.apk";
+    public static final String SUBMIT_ATTENDANCE_LEGACY = APEX_HOST + "/SMCS_APP/subcontractor/submit_attendance.php";
     public static final String SUBADMIN_LOGIN = FCM_APP + "/subadminlogin.php";
     public static final String EMPLOYEE_DETAILS = SUBCONTRACTOR + "/employee_details.php";
     /** JSON APIs for native Labour Management & Move Site */

@@ -71,6 +71,9 @@ public class DashboardActivity extends AppActivity {
     private ConnectivityManager.NetworkCallback networkCallback;
     private android.content.BroadcastReceiver connectivityReceiver;
     private MaterialCardView networkAlertCard;
+    private MaterialCardView offlineSyncCard;
+    private TextView tvOfflineSyncMessage;
+    private TextView btnOfflineSyncNow;
     private ImageView ivNetworkAlertIcon;
     private TextView tvNetworkAlertMessage;
     private TextView tvNetworkAlertClose;
@@ -100,7 +103,8 @@ public class DashboardActivity extends AppActivity {
 
         // Flush offline attendance punches when shell opens
         try {
-            new com.app.fourscontracting.model.api.AttendanceRepository(this).flushQueue(null);
+            new com.app.fourscontracting.model.api.AttendanceRepository(this).flushQueue(result ->
+                    runOnUiThread(this::refreshPendingSyncBanner));
         } catch (Exception ignored) {
         }
 
@@ -117,7 +121,8 @@ public class DashboardActivity extends AppActivity {
                     public void run() {
                         updateConnectivityUI();
                         try {
-                            new com.app.fourscontracting.model.api.AttendanceRepository(DashboardActivity.this).flushQueue(null);
+                            new com.app.fourscontracting.model.api.AttendanceRepository(DashboardActivity.this).flushQueue(result ->
+                                    runOnUiThread(DashboardActivity.this::refreshPendingSyncBanner));
                         } catch (Exception ignored) {
                         }
                     }
@@ -326,6 +331,7 @@ public class DashboardActivity extends AppActivity {
         }
 
         updateConnectivityUI();
+        refreshPendingSyncBanner();
         SessionPrefs sp = new SessionPrefs(this);
         updateManageBadge(sp.getActiveManageCount());
         if (sp.hasSelfStatusCheckedToday()) {
@@ -369,9 +375,16 @@ public class DashboardActivity extends AppActivity {
 
     private void setupNetworkAlertView() {
         networkAlertCard = findViewById(R.id.networkAlertCard);
+        offlineSyncCard = findViewById(R.id.offlineSyncCard);
+        tvOfflineSyncMessage = findViewById(R.id.tvOfflineSyncMessage);
+        btnOfflineSyncNow = findViewById(R.id.btnOfflineSyncNow);
         ivNetworkAlertIcon = findViewById(R.id.ivNetworkAlertIcon);
         tvNetworkAlertMessage = findViewById(R.id.tvNetworkAlertMessage);
         tvNetworkAlertClose = findViewById(R.id.tvNetworkAlertClose);
+
+        if (btnOfflineSyncNow != null) {
+            btnOfflineSyncNow.setOnClickListener(v -> triggerOfflineQueueSync());
+        }
 
         if (tvNetworkAlertClose != null) {
             tvNetworkAlertClose.setOnClickListener(new View.OnClickListener() {
@@ -380,15 +393,61 @@ public class DashboardActivity extends AppActivity {
                     if (isNetworkAvailable()) {
                         wasOffline = false;
                         showNetworkAlert(true);
-                        try {
-                            new com.app.fourscontracting.model.api.AttendanceRepository(DashboardActivity.this).flushQueue(null);
-                        } catch (Exception ignored) {}
+                        triggerOfflineQueueSync();
                     } else {
                         retriggerNetworkAlertIn();
                     }
                 }
             });
         }
+    }
+
+    private void refreshPendingSyncBanner() {
+        if (offlineSyncCard == null) {
+            offlineSyncCard = findViewById(R.id.offlineSyncCard);
+            tvOfflineSyncMessage = findViewById(R.id.tvOfflineSyncMessage);
+            btnOfflineSyncNow = findViewById(R.id.btnOfflineSyncNow);
+            if (btnOfflineSyncNow != null) {
+                btnOfflineSyncNow.setOnClickListener(v -> triggerOfflineQueueSync());
+            }
+        }
+        if (offlineSyncCard == null) return;
+
+        int pending = new com.app.fourscontracting.model.api.AttendanceRepository(this).pendingCount();
+        if (pending > 0) {
+            offlineSyncCard.setVisibility(View.VISIBLE);
+            if (tvOfflineSyncMessage != null) {
+                tvOfflineSyncMessage.setText(pending == 1
+                        ? "1 offline punch waiting to sync"
+                        : pending + " offline punches waiting to sync");
+            }
+            if (btnOfflineSyncNow != null) {
+                btnOfflineSyncNow.setEnabled(true);
+                btnOfflineSyncNow.setText("SYNC NOW");
+            }
+        } else {
+            offlineSyncCard.setVisibility(View.GONE);
+        }
+    }
+
+    private void triggerOfflineQueueSync() {
+        if (!isNetworkAvailable()) {
+            Toast.makeText(this, "No internet connection to sync offline punches", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (btnOfflineSyncNow != null) {
+            btnOfflineSyncNow.setEnabled(false);
+            btnOfflineSyncNow.setText("SYNCING...");
+        }
+        new com.app.fourscontracting.model.api.AttendanceRepository(this).flushQueue(result ->
+                runOnUiThread(() -> {
+                    int remaining = new com.app.fourscontracting.model.api.AttendanceRepository(DashboardActivity.this).pendingCount();
+                    refreshPendingSyncBanner();
+                    if (remaining == 0 && result != null && result.success && !result.queuedOffline) {
+                        Toast.makeText(DashboardActivity.this, "All offline punches synced", Toast.LENGTH_SHORT).show();
+                        refreshActiveFragment();
+                    }
+                }));
     }
 
     private void retriggerNetworkAlertIn() {

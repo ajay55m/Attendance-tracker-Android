@@ -500,6 +500,32 @@
                 app:backgroundTint="#EF4444"
                 app:cornerRadius="24dp" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_blueprint_view_map"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="42dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="4dp"
+                android:layout_marginBottom="8dp"
+                android:fontFamily="sans-serif-bold"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:text="VIEW SITE ON MAP"
+                android:textColor="#0369A1"
+                android:textSize="12sp"
+                android:visibility="gone"
+                app:cornerRadius="24dp"
+                app:icon="@drawable/ic_location_pin_blue"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="16dp"
+                app:iconTint="#0369A1"
+                app:strokeColor="#BAE6FD" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
