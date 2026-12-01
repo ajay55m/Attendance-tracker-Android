@@ -2656,14 +2656,18 @@ public class LocationVerifyActivity extends AppActivity {
                 showBlueprintSuccess(matchType, matchedPointId, matchedPointName, liveLat, liveLon, liveAccuracy);
             } else {
                 RuntimeLogger.log(this, currentUserId, "DEBUG", "Geofence", "FAIL: User outside boundary (GPS: " + liveLat + ", " + liveLon + ")");
+                String liveCoordsStr = String.format(java.util.Locale.US, "%.6f, %.6f", liveLat, liveLon);
                 if (!closestSiteName.isEmpty() && minDistanceToClosestSite < 100000) {
                     projectId = closestSiteName;
                     updateSelectedLocationDisplay();
-                    showBlueprintFailure("OUTSIDE SITE BOUNDARY\nNearest Site: " + closestSiteName + " (" + Math.round(minDistanceToClosestSite) + "m away).", liveAccuracy);
+                    showBlueprintFailure("OUTSIDE SITE BOUNDARY\nNearest Site: " + closestSiteName + " (" + Math.round(minDistanceToClosestSite) + "m away)\nGPS: " + liveCoordsStr, liveAccuracy);
                 } else if (lockedLocationId != null && !lockedLocationId.trim().isEmpty()) {
-                    showBlueprintFailure("NOT AT LOCKED LOCATION\nYour location does not match the supervisor's verified site.", liveAccuracy);
+                    showBlueprintFailure("NOT AT LOCKED LOCATION\nYour location does not match the supervisor's verified site.\nGPS: " + liveCoordsStr, liveAccuracy);
+                } else if (!closestSiteName.isEmpty()) {
+                    String kmDist = String.format(java.util.Locale.US, "%.1f km", minDistanceToClosestSite / 1000.0f);
+                    showBlueprintFailure("OUTSIDE SITE BOUNDARY\nNearest configured site: " + closestSiteName + " (" + kmDist + " away)\nGPS: " + liveCoordsStr, liveAccuracy);
                 } else {
-                    showBlueprintFailure("OUTSIDE SITE BOUNDARY\nPlease move inside the authorized project site or select manually.", liveAccuracy);
+                    showBlueprintFailure("OUTSIDE SITE BOUNDARY\nSelected site has no GPS coordinates configured in server.\nGPS: " + liveCoordsStr, liveAccuracy);
                 }
             }
         } else {
