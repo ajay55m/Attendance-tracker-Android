@@ -55,6 +55,8 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
     private Spinner spinnerDept;
     private EditText etSearch;
     private RecyclerView recyclerView;
+    private View cardSelfCheckInReminder;
+    private View btnSelfCheckInNow;
 
     private String uid = "";
     private String projId = "";
@@ -100,6 +102,16 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         if (btnChangeSite != null) {
             btnChangeSite.setOnClickListener(v -> launchLocationVerifyManualChangeSite());
         }
+
+        cardSelfCheckInReminder = view.findViewById(R.id.card_self_checkin_reminder);
+        btnSelfCheckInNow = view.findViewById(R.id.btn_self_checkin_now);
+        View.OnClickListener openSelfTab = v -> {
+            if (getActivity() instanceof DashboardActivity) {
+                ((DashboardActivity) getActivity()).navigateToTab(R.id.nav_supervisor_attendance);
+            }
+        };
+        if (btnSelfCheckInNow != null) btnSelfCheckInNow.setOnClickListener(openSelfTab);
+        if (cardSelfCheckInReminder != null) cardSelfCheckInReminder.setOnClickListener(openSelfTab);
 
         // Live Search Filter
         if (etSearch != null) {
@@ -198,6 +210,76 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
             if (recyclerView != null)
                 recyclerView.setVisibility(View.VISIBLE);
             loadDepartments();
+            checkSelfAttendanceReminder();
+        }
+    }
+
+    private void checkSelfAttendanceReminder() {
+        if (!isAdded() || getContext() == null) return;
+        final SessionPrefs session = new SessionPrefs(requireContext());
+        if (session.hasSelfStatusCheckedToday()) {
+            boolean clockedIn = session.isSelfClockedInToday();
+            updateSelfReminderUi(!clockedIn);
+            if (clockedIn) return;
+        }
+
+        SessionManager sm = new SessionManager(requireContext());
+        int uidVal = sm.getUid();
+        if (uidVal <= 0) {
+            try { uidVal = Integer.parseInt(uid); } catch (Exception ignored) {}
+        }
+        if (uidVal <= 0) return;
+
+        int empIdVal = sm.getEmpId();
+        Integer queryEmpId = (empIdVal > 0 && empIdVal != uidVal) ? empIdVal : null;
+        int deptIdVal = sm.getDeptId();
+        int locIdVal = sm.getLocationId();
+
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        String d = String.format(java.util.Locale.US, "%02d", cal.get(java.util.Calendar.DAY_OF_MONTH));
+        String m = String.format(java.util.Locale.US, "%02d", cal.get(java.util.Calendar.MONTH) + 1);
+        String y = String.valueOf(cal.get(java.util.Calendar.YEAR));
+
+        ApiClient.getService().getSelfAttendance(uidVal, queryEmpId, deptIdVal > 0 ? deptIdVal : null, locIdVal > 0 ? locIdVal : null, d, m, y, 0)
+                .enqueue(new retrofit2.Callback<ManageAttendanceResponse>() {
+                    @Override
+                    public void onResponse(@NonNull retrofit2.Call<ManageAttendanceResponse> call, @NonNull retrofit2.Response<ManageAttendanceResponse> response) {
+                        if (!isAdded()) return;
+                        ManageAttendanceResponse body = response.body();
+                        if (body != null && body.isSuccess()) {
+                            boolean hasIn = false;
+                            boolean hasOut = false;
+                            if (body.own_attendance != null) {
+                                String inT = !TextUtils.isEmpty(body.own_attendance.timein) ? body.own_attendance.timein : body.own_attendance.in_time;
+                                String outT = !TextUtils.isEmpty(body.own_attendance.timeout) ? body.own_attendance.timeout : body.own_attendance.out_time;
+                                hasIn = body.own_attendance.has_in || (!TextUtils.isEmpty(inT) && !"--".equals(inT) && !"--:--".equals(inT));
+                                hasOut = body.own_attendance.has_out || (!TextUtils.isEmpty(outT) && !"--".equals(outT) && !"--:--".equals(outT));
+                            }
+                            if (!hasIn && body.own_move_records != null) {
+                                for (ManageAttendanceResponse.OwnMoveRecord mr : body.own_move_records) {
+                                    if (mr != null && mr.has_in) {
+                                        hasIn = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            session.saveSelfAttendanceStatus(hasIn, hasOut);
+                            updateSelfReminderUi(!hasIn);
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(@NonNull retrofit2.Call<ManageAttendanceResponse> call, @NonNull Throwable t) {
+                    }
+                });
+    }
+
+    private void updateSelfReminderUi(boolean needsSelfCheckIn) {
+        if (cardSelfCheckInReminder != null) {
+            cardSelfCheckInReminder.setVisibility(needsSelfCheckIn ? View.VISIBLE : View.GONE);
+        }
+        if (getActivity() instanceof DashboardActivity) {
+            ((DashboardActivity) getActivity()).updateSelfBadge(needsSelfCheckIn);
         }
     }
 
@@ -476,6 +558,10 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
                         tvTotalCount.setText(String.valueOf(visibleTotal));
                         tvInCount.setText(String.valueOf(visibleIn));
                         tvOutCount.setText(String.valueOf(visibleOut));
+
+                        if (getActivity() instanceof DashboardActivity) {
+                            ((DashboardActivity) getActivity()).updateManageBadge(visibleIn);
+                        }
 
                         String currentQuery = etSearch != null ? etSearch.getText().toString() : "";
                         filterEmployees(currentQuery);

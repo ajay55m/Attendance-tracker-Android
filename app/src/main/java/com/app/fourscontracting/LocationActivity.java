@@ -75,6 +75,7 @@ public class LocationActivity extends AppActivity implements LocationListener {
     private boolean isMovement = false;
     private double punchLat = Double.NaN;
     private double punchLng = Double.NaN;
+    private long punchGpsTimeMs = 0L;
     private String moveId = "";
     private String attendId = "";
     private float punchAccuracy = -1f;
@@ -97,6 +98,7 @@ public class LocationActivity extends AppActivity implements LocationListener {
         outState.putBoolean("saved_is_movement", isMovement);
         outState.putDouble("saved_punch_lat", punchLat);
         outState.putDouble("saved_punch_lng", punchLng);
+        outState.putLong("saved_punch_gps_time", punchGpsTimeMs);
         outState.putFloat("saved_punch_accuracy", punchAccuracy);
         outState.putString("saved_attend_date", attendDate);
     }
@@ -273,6 +275,7 @@ public class LocationActivity extends AppActivity implements LocationListener {
             isMovement = savedInstanceState.getBoolean("saved_is_movement", false);
             punchLat = savedInstanceState.getDouble("saved_punch_lat", Double.NaN);
             punchLng = savedInstanceState.getDouble("saved_punch_lng", Double.NaN);
+            punchGpsTimeMs = savedInstanceState.getLong("saved_punch_gps_time", 0L);
             punchAccuracy = savedInstanceState.getFloat("saved_punch_accuracy", -1f);
             attendDate = savedInstanceState.getString("saved_attend_date", "");
         } else {
@@ -316,6 +319,12 @@ public class LocationActivity extends AppActivity implements LocationListener {
 
         // Anti-Tampering Time Lock check
         checkAutoTimeOrPrompt();
+
+        // Warm up GPS in background while photo is being captured so Submit is instant
+        if (!Double.isNaN(punchLat) && !Double.isNaN(punchLng) && punchGpsTimeMs <= 0L) {
+            punchGpsTimeMs = sessionPrefs.getLocationVerifiedAt();
+        }
+        preWarmGpsLocation(sessionPrefs);
 
         Button savebtnTextSetter = (Button) findViewById(R.id.saveattendance);
         if ("OUT".equals(attendanceType)) {
@@ -475,7 +484,23 @@ public class LocationActivity extends AppActivity implements LocationListener {
                 final String currentUserId = (employeeId != null && !employeeId.isEmpty()) ? employeeId : ((managerUid != null && !managerUid.isEmpty()) ? managerUid : uid);
                 RuntimeLogger.log(LocationActivity.this, currentUserId, "INFO", "Attendance", "User initiated attendance check-" + attendanceType + " for project: " + projname);
 
-                // Fresh GPS for server-side geofence check; fall back to verify-time coordinates
+                // Fast-path: use pre-warmed or recent verified GPS (< 2 min old) for instant submit
+                long nowMs = System.currentTimeMillis();
+                if (SessionPrefs.isAcceptableCachedGpsFix(punchLat, punchLng, punchAccuracy, punchGpsTimeMs, nowMs, SessionPrefs.RECENT_GPS_MAX_AGE_MS)) {
+                    submitAttendanceViaViewModel(uid, projname, currentUserId, punchGpsTimeMs);
+                    return;
+                }
+                double[] cachedFix = new SessionPrefs(LocationActivity.this).getRecentGpsIfFresh(SessionPrefs.RECENT_GPS_MAX_AGE_MS);
+                if (cachedFix != null) {
+                    punchLat = cachedFix[0];
+                    punchLng = cachedFix[1];
+                    punchAccuracy = (float) cachedFix[2];
+                    punchGpsTimeMs = (long) cachedFix[3];
+                    submitAttendanceViaViewModel(uid, projname, currentUserId, punchGpsTimeMs);
+                    return;
+                }
+
+                // Fallback to fresh GPS fetch if no recent fix is available
                 new LocationHelper().getCurrentLocation(LocationActivity.this, 8000, new LocationHelper.LocationCallback() {
                     @Override
                     public void onSuccess(Location location) {
@@ -491,7 +516,9 @@ public class LocationActivity extends AppActivity implements LocationListener {
                             punchLat = location.getLatitude();
                             punchLng = location.getLongitude();
                             punchAccuracy = location.getAccuracy();
-                            submitAttendanceViaViewModel(uid, projname, currentUserId, location.getTime());
+                            punchGpsTimeMs = location.getTime() > 0L ? location.getTime() : System.currentTimeMillis();
+                            new SessionPrefs(LocationActivity.this).saveLastKnownGps(punchLat, punchLng, punchAccuracy, punchGpsTimeMs);
+                            submitAttendanceViaViewModel(uid, projname, currentUserId, punchGpsTimeMs);
                         } else {
                             submitAttendanceViaViewModel(uid, projname, currentUserId, System.currentTimeMillis());
                         }
@@ -852,7 +879,43 @@ public class LocationActivity extends AppActivity implements LocationListener {
         }
     }
 
+    private void preWarmGpsLocation(final SessionPrefs sessionPrefs) {
+        if (!AppPermissions.hasLocation(this) || !LocationHelper.isGpsEnabled(this)) {
+            return;
+        }
+        try {
+            new LocationHelper().getCurrentLocation(this, 6000, new LocationHelper.LocationCallback() {
+                @Override
+                public void onSuccess(Location location) {
+                    if (isFinishing() || isDestroyed() || location == null) return;
+                    if (location.getAccuracy() <= 200f) {
+                        punchLat = location.getLatitude();
+                        punchLng = location.getLongitude();
+                        punchAccuracy = location.getAccuracy();
+                        punchGpsTimeMs = location.getTime() > 0L ? location.getTime() : System.currentTimeMillis();
+                        if (sessionPrefs != null) {
+                            sessionPrefs.saveLastKnownGps(punchLat, punchLng, punchAccuracy, punchGpsTimeMs);
+                        }
+                    }
+                }
+
+                @Override
+                public void onError(String message) {
+                    // Silent warm-up; Submit handler falls back to fresh GPS if needed
+                }
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
     public void onLocationChanged(Location location) {
+        if (location != null && location.getAccuracy() <= 200f) {
+            punchLat = location.getLatitude();
+            punchLng = location.getLongitude();
+            punchAccuracy = location.getAccuracy();
+            punchGpsTimeMs = location.getTime() > 0L ? location.getTime() : System.currentTimeMillis();
+            new SessionPrefs(this).saveLastKnownGps(punchLat, punchLng, punchAccuracy, punchGpsTimeMs);
+        }
     }
 
     @Override

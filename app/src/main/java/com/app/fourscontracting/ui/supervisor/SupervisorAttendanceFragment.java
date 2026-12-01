@@ -512,6 +512,14 @@ public class SupervisorAttendanceFragment extends Fragment
         boolean isShift1Completed = hasIn && hasOut;
         boolean isShift1Active = hasIn && !hasOut && !isResponsePastDate;
 
+        boolean hasCheckedInToday = (hasIn && !isResponsePastDate) || (activeMove != null && activeMove.isActive());
+        if (sessionPrefs != null) {
+            sessionPrefs.saveSelfAttendanceStatus(hasCheckedInToday, isShift1Completed);
+        }
+        if (getActivity() instanceof DashboardActivity) {
+            ((DashboardActivity) getActivity()).updateSelfBadge(!hasCheckedInToday);
+        }
+
         // 3. UI and Button logic: Move to Another site shows ONLY after Shift 1 is completed and no active move
         if (activeMove != null && activeMove.isActive()) {
             // Shift 2 (or later) move is ACTIVE

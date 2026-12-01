@@ -26,7 +26,16 @@ public final class SessionPrefs {
     private static final String KEY_PROJECT_CACHE = "cached_assigned_projects_json";
     private static final String KEY_PROJECT_CACHE_TIME = "cached_assigned_projects_time";
     private static final String KEY_LAST_DEPT_ID = "last_selected_department_id";
+    private static final String KEY_LAST_GPS_LAT = "last_verified_gps_lat";
+    private static final String KEY_LAST_GPS_LNG = "last_verified_gps_lng";
+    private static final String KEY_LAST_GPS_ACC = "last_verified_gps_acc";
+    private static final String KEY_LAST_GPS_TIME = "last_verified_gps_time";
+    private static final String KEY_SELF_CLOCKED_IN = "self_clocked_in_today";
+    private static final String KEY_SELF_CLOCKED_OUT = "self_clocked_out_today";
+    private static final String KEY_SELF_STATUS_TIME = "self_status_checked_at";
+    private static final String KEY_ACTIVE_MANAGE_COUNT = "active_manage_workers_count";
     public static final long PROJECT_CACHE_MS = 30L * 60 * 1000; // 30 minutes
+    public static final long RECENT_GPS_MAX_AGE_MS = 2L * 60 * 1000; // 2 minutes
 
     private final SharedPreferences prefs;
     private final Context appContext;
@@ -283,5 +292,70 @@ public final class SessionPrefs {
             if (parsed != null) list.addAll(parsed);
         } catch (Exception ignored) {}
         return list;
+    }
+
+    public void saveLastKnownGps(double lat, double lng, float accuracy, long timeMs) {
+        if (Double.isNaN(lat) || Double.isNaN(lng) || (lat == 0.0 && lng == 0.0)) return;
+        long ts = timeMs > 0L ? timeMs : System.currentTimeMillis();
+        prefs.edit()
+                .putString(KEY_LAST_GPS_LAT, String.valueOf(lat))
+                .putString(KEY_LAST_GPS_LNG, String.valueOf(lng))
+                .putFloat(KEY_LAST_GPS_ACC, accuracy)
+                .putLong(KEY_LAST_GPS_TIME, ts)
+                .apply();
+    }
+
+    /** Returns [lat, lng, accuracy, fixTimeMs] if cached fix is within maxAgeMs and acceptable accuracy, else null. */
+    public double[] getRecentGpsIfFresh(long maxAgeMs) {
+        try {
+            String latStr = prefs.getString(KEY_LAST_GPS_LAT, "");
+            String lngStr = prefs.getString(KEY_LAST_GPS_LNG, "");
+            if (TextUtils.isEmpty(latStr) || TextUtils.isEmpty(lngStr)) return null;
+            double lat = Double.parseDouble(latStr);
+            double lng = Double.parseDouble(lngStr);
+            float acc = prefs.getFloat(KEY_LAST_GPS_ACC, -1f);
+            long ts = prefs.getLong(KEY_LAST_GPS_TIME, 0L);
+            if (isAcceptableCachedGpsFix(lat, lng, acc, ts, System.currentTimeMillis(), maxAgeMs)) {
+                return new double[]{lat, lng, acc, (double) ts};
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    public static boolean isAcceptableCachedGpsFix(double lat, double lng, float accuracy,
+                                                   long fixTimeMs, long nowMs, long maxAgeMs) {
+        if (Double.isNaN(lat) || Double.isNaN(lng)) return false;
+        if (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) return false;
+        if (fixTimeMs <= 0L) return false;
+        long age = nowMs - fixTimeMs;
+        if (age < -30_000L || age > maxAgeMs) return false;
+        if (accuracy > 200.0f) return false;
+        return true;
+    }
+
+    public void saveSelfAttendanceStatus(boolean clockedIn, boolean clockedOut) {
+        prefs.edit()
+                .putBoolean(KEY_SELF_CLOCKED_IN, clockedIn)
+                .putBoolean(KEY_SELF_CLOCKED_OUT, clockedOut)
+                .putLong(KEY_SELF_STATUS_TIME, System.currentTimeMillis())
+                .apply();
+    }
+
+    public boolean hasSelfStatusCheckedToday() {
+        long checkedAt = prefs.getLong(KEY_SELF_STATUS_TIME, 0L);
+        return checkedAt > 0L && isSameCalendarDay(checkedAt, System.currentTimeMillis());
+    }
+
+    public boolean isSelfClockedInToday() {
+        if (!hasSelfStatusCheckedToday()) return false;
+        return prefs.getBoolean(KEY_SELF_CLOCKED_IN, false);
+    }
+
+    public void saveActiveManageCount(int count) {
+        prefs.edit().putInt(KEY_ACTIVE_MANAGE_COUNT, Math.max(0, count)).apply();
+    }
+
+    public int getActiveManageCount() {
+        return Math.max(0, prefs.getInt(KEY_ACTIVE_MANAGE_COUNT, 0));
     }
 }

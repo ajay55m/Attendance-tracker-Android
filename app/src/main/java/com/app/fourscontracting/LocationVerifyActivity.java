@@ -69,8 +69,15 @@ public class LocationVerifyActivity extends AppActivity {
     private TextView tvVerifyProgressPct;
     private ProgressBar progressVerifyBar;
 
+    private double lastLiveLat = 0.0;
+    private double lastLiveLng = 0.0;
+    private boolean hasLiveGpsFix = false;
+
     private void updateGpsDisplay(Location loc) {
         if (loc == null) return;
+        lastLiveLat = loc.getLatitude();
+        lastLiveLng = loc.getLongitude();
+        hasLiveGpsFix = true;
         runOnUiThread(() -> {
             if (tvGpsLat != null) {
                 tvGpsLat.setText(String.format(Locale.US, "+%.5f° N", loc.getLatitude()));
@@ -1132,35 +1139,155 @@ public class LocationVerifyActivity extends AppActivity {
             myProjectSpinner.setText(current, false);
         }
 
-        View.OnClickListener openAll = v -> {
-            if (!myProjectSpinner.isPopupShowing()) {
-                myProjectSpinner.showDropDown();
-            }
-        };
-        myProjectSpinner.setOnClickListener(openAll);
+        View.OnClickListener openPicker = v -> showSearchableProjectPicker(masterList);
+        myProjectSpinner.setOnClickListener(openPicker);
 
         com.google.android.material.textfield.TextInputLayout projectInputLayout = findViewById(R.id.project_input_layout);
         if (projectInputLayout != null) {
-            projectInputLayout.setOnClickListener(openAll);
+            projectInputLayout.setOnClickListener(openPicker);
+            projectInputLayout.setEndIconOnClickListener(openPicker);
         }
 
         myProjectSpinner.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus && !myProjectSpinner.isPopupShowing()) {
-                myProjectSpinner.post(myProjectSpinner::showDropDown);
-            }
+            // Picker opens on tap via BottomSheetDialog
         });
 
         myProjectSpinner.setOnItemClickListener((parent, view, position, id) -> {
             Object item = parent.getItemAtPosition(position);
-            if (!(item instanceof Project)) return;
-            Project selectedProject = (Project) item;
-            LocationVerifyActivity.this.selectedProjectId = selectedProject.id;
-            LocationVerifyActivity.this.projectId = selectedProject.name;
-            myProjectSpinner.setText(selectedProject.toString(), false);
-            new SessionPrefs(LocationVerifyActivity.this).saveProject(
-                    selectedProject.id, selectedProject.name, selectedProject.breakHours, selectedProject.getPrimaryBoqName());
-            fetchGeofenceBoundaries(LocationVerifyActivity.this.selectedProjectId);
+            if (item instanceof Project) {
+                onProjectChosen((Project) item);
+            }
         });
+    }
+
+    private void onProjectChosen(Project selectedProject) {
+        if (selectedProject == null) return;
+        this.selectedProjectId = selectedProject.id;
+        this.projectId = selectedProject.name;
+        if (myProjectSpinner != null) {
+            myProjectSpinner.setText(selectedProject.toString(), false);
+        }
+        new SessionPrefs(this).saveProject(
+                selectedProject.id, selectedProject.name, selectedProject.breakHours, selectedProject.getPrimaryBoqName());
+        fetchGeofenceBoundaries(this.selectedProjectId);
+    }
+
+    private void showSearchableProjectPicker(final List<Project> masterList) {
+        if (masterList == null || masterList.isEmpty() || isFinishing()) return;
+
+        boolean hasGps = hasLiveGpsFix;
+        double refLat = lastLiveLat;
+        double refLng = lastLiveLng;
+        if (!hasGps) {
+            double[] recent = new SessionPrefs(this).getRecentGpsIfFresh(15L * 60 * 1000);
+            if (recent != null) {
+                hasGps = true;
+                refLat = recent[0];
+                refLng = recent[1];
+            }
+        }
+
+        final List<com.app.fourscontracting.domain.ProjectPickerHelper.ProjectEntry> sortedAll =
+                com.app.fourscontracting.domain.ProjectPickerHelper.buildSortedList(
+                        masterList, locationData, hasGps, refLat, refLng);
+
+        final com.google.android.material.bottomsheet.BottomSheetDialog dialog =
+                new com.google.android.material.bottomsheet.BottomSheetDialog(this);
+        View sheetView = getLayoutInflater().inflate(R.layout.bottom_sheet_project_picker, null);
+        dialog.setContentView(sheetView);
+
+        TextView tvSubtitle = sheetView.findViewById(R.id.tv_picker_subtitle);
+        if (tvSubtitle != null) {
+            tvSubtitle.setText(hasGps ? "Sorted with nearest sites at top" : "Search and select your assigned project");
+        }
+        View btnClose = sheetView.findViewById(R.id.btn_close_project_picker);
+        if (btnClose != null) {
+            btnClose.setOnClickListener(v -> dialog.dismiss());
+        }
+
+        android.widget.EditText etSearch = sheetView.findViewById(R.id.et_search_project_picker);
+        TextView tvEmpty = sheetView.findViewById(R.id.tv_picker_empty);
+        androidx.recyclerview.widget.RecyclerView rv = sheetView.findViewById(R.id.rv_project_picker);
+        rv.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(this));
+
+        final List<com.app.fourscontracting.domain.ProjectPickerHelper.ProjectEntry> visibleList = new ArrayList<>(sortedAll);
+
+        final androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder> pickerAdapter =
+                new androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+                    @NonNull
+                    @Override
+                    public androidx.recyclerview.widget.RecyclerView.ViewHolder onCreateViewHolder(@NonNull android.view.ViewGroup parent, int viewType) {
+                        View row = getLayoutInflater().inflate(R.layout.item_project_picker_row, parent, false);
+                        return new androidx.recyclerview.widget.RecyclerView.ViewHolder(row) {};
+                    }
+
+                    @Override
+                    public void onBindViewHolder(@NonNull androidx.recyclerview.widget.RecyclerView.ViewHolder holder, int position) {
+                        com.app.fourscontracting.domain.ProjectPickerHelper.ProjectEntry entry = visibleList.get(position);
+                        TextView tvName = holder.itemView.findViewById(R.id.tv_row_project_name);
+                        TextView tvSub = holder.itemView.findViewById(R.id.tv_row_project_subtitle);
+                        TextView tvBadge = holder.itemView.findViewById(R.id.tv_row_distance_badge);
+
+                        tvName.setText(entry.getDisplayTitle());
+                        String sub = entry.getSubtitle();
+                        if (sub.isEmpty()) {
+                            tvSub.setVisibility(View.GONE);
+                        } else {
+                            tvSub.setVisibility(View.VISIBLE);
+                            tvSub.setText(sub);
+                        }
+
+                        String distLabel = entry.getDistanceLabel();
+                        if (!distLabel.isEmpty()) {
+                            tvBadge.setVisibility(View.VISIBLE);
+                            if (entry.isNearest) {
+                                tvBadge.setText("Nearest • " + distLabel);
+                                tvBadge.setTextColor(android.graphics.Color.parseColor("#059669"));
+                                tvBadge.setBackgroundResource(R.drawable.bg_glass_ready);
+                            } else {
+                                tvBadge.setText(distLabel);
+                                tvBadge.setTextColor(android.graphics.Color.parseColor("#0284C7"));
+                                tvBadge.setBackgroundResource(R.drawable.bg_glass_moving);
+                            }
+                        } else {
+                            tvBadge.setVisibility(View.GONE);
+                        }
+
+                        holder.itemView.setOnClickListener(v -> {
+                            dialog.dismiss();
+                            onProjectChosen(entry.project);
+                        });
+                    }
+
+                    @Override
+                    public int getItemCount() {
+                        return visibleList.size();
+                    }
+                };
+
+        rv.setAdapter(pickerAdapter);
+
+        if (etSearch != null) {
+            etSearch.addTextChangedListener(new android.text.TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    visibleList.clear();
+                    visibleList.addAll(com.app.fourscontracting.domain.ProjectPickerHelper.filter(sortedAll, s != null ? s.toString() : ""));
+                    pickerAdapter.notifyDataSetChanged();
+                    if (tvEmpty != null) {
+                        tvEmpty.setVisibility(visibleList.isEmpty() ? View.VISIBLE : View.GONE);
+                    }
+                }
+
+                @Override
+                public void afterTextChanged(android.text.Editable s) {}
+            });
+        }
+
+        dialog.show();
     }
 
     private void fetchGeofenceBoundaries(String selectedProjectId) {
@@ -1417,7 +1544,9 @@ public class LocationVerifyActivity extends AppActivity {
                     : ((projectId != null && !projectId.trim().isEmpty())
                     ? projectId.trim()
                     : "1"));
-            new SessionPrefs(this).saveVerifiedLocation(locIdToSave, matchedPointName, secureToken);
+            SessionPrefs prefs = new SessionPrefs(this);
+            prefs.saveVerifiedLocation(locIdToSave, matchedPointName, secureToken);
+            prefs.saveLastKnownGps(liveLat, liveLon, accuracy, System.currentTimeMillis());
 
             boolean isPunchAction = (pendingAction != null && !pendingAction.trim().isEmpty())
                     || (pendingEid != null && !pendingEid.trim().isEmpty() && !"--".equals(pendingEid.trim()));

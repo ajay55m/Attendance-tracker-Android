@@ -512,6 +512,11 @@ public class ManageAttendanceFragment extends Fragment
             tvStatActive.setText(String.valueOf(active));
         if (tvStatCompleted != null)
             tvStatCompleted.setText(String.valueOf(completed));
+
+        if (!AttendanceRecordModel.isDateBeforeToday(selDay, selMonth, selYear)
+                && getActivity() instanceof com.app.fourscontracting.DashboardActivity) {
+            ((com.app.fourscontracting.DashboardActivity) getActivity()).updateManageBadge(active);
+        }
     }
 
     @Override

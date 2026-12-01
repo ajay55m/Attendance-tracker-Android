@@ -369,4 +369,75 @@ public class LocationVerificationFlowTest {
         assertFalse(SessionPrefs.isStaleLegacyProject("FSCO/MEG/26/554"));
         assertFalse(SessionPrefs.isStaleLegacyProject(null));
     }
+
+    @Test
+    public void testCachedRecentGpsValidation() {
+        long now = 1_700_000_000_000L;
+        long twoMin = 120_000L;
+
+        // Fresh accurate fix within 2 minutes -> instant submit valid
+        assertTrue(SessionPrefs.isAcceptableCachedGpsFix(8.186335, 77.425317, 18.0f, now - 30_000L, now, twoMin));
+
+        // Stale fix (> 2 minutes old) -> rejected, trigger fresh GPS fetch
+        assertFalse(SessionPrefs.isAcceptableCachedGpsFix(8.186335, 77.425317, 18.0f, now - 180_000L, now, twoMin));
+
+        // Weak accuracy (> 200m) -> rejected
+        assertFalse(SessionPrefs.isAcceptableCachedGpsFix(8.186335, 77.425317, 250.0f, now - 10_000L, now, twoMin));
+
+        // Zero coordinates -> rejected
+        assertFalse(SessionPrefs.isAcceptableCachedGpsFix(0.0, 0.0, 10.0f, now - 10_000L, now, twoMin));
+    }
+
+    @Test
+    public void testProjectPickerNearestSortAndSearchFilter() throws Exception {
+        Project farProj = new Project("9", "SMCS HEAD OFFICE", "30");
+        farProj.boqs.add(new Project.Boq(1, "FSCO/KCC/25/475", "Electrical Supply"));
+
+        Project unknownProj = new Project("16", "DF", "30");
+
+        Project nearProj = new Project("12", "RST", "30");
+        nearProj.boqs.add(new Project.Boq(5, "RST", "Test Site"));
+
+        java.util.List<Project> rawProjects = java.util.Arrays.asList(farProj, unknownProj, nearProj);
+
+        org.json.JSONObject farLoc = new org.json.JSONObject();
+        farLoc.put("id", "9");
+        farLoc.put("project_code", "FSCO/KCC/25/475");
+        farLoc.put("latitude", 25.0742823);
+        farLoc.put("longitude", 55.1885624);
+
+        org.json.JSONObject nearLoc = new org.json.JSONObject();
+        nearLoc.put("id", "12");
+        nearLoc.put("project_code", "RST");
+        nearLoc.put("latitude", 8.18633539028384);
+        nearLoc.put("longitude", 77.4253174576706);
+
+        java.util.List<org.json.JSONObject> locData = java.util.Arrays.asList(farLoc, nearLoc);
+
+        java.util.List<com.app.fourscontracting.domain.ProjectPickerHelper.ProjectEntry> sorted =
+                com.app.fourscontracting.domain.ProjectPickerHelper.buildSortedList(
+                        rawProjects, locData, true, 8.18612, 77.42530);
+
+        assertEquals(3, sorted.size());
+        assertEquals("RST", sorted.get(0).getDisplayTitle());
+        assertTrue(sorted.get(0).isNearest);
+        assertTrue(sorted.get(0).hasKnownDistance());
+
+        assertEquals("FSCO/KCC/25/475", sorted.get(1).getDisplayTitle());
+        assertFalse(sorted.get(1).isNearest);
+        assertTrue(sorted.get(1).getDistanceLabel().endsWith("km"));
+
+        // Unknown coordinates come last
+        assertEquals("DF", sorted.get(2).getDisplayTitle());
+        assertEquals("", sorted.get(2).getDistanceLabel());
+
+        // Filter tests
+        assertEquals(1, com.app.fourscontracting.domain.ProjectPickerHelper.filter(sorted, "kcc").size());
+        assertEquals(1, com.app.fourscontracting.domain.ProjectPickerHelper.filter(sorted, "Electrical").size());
+        assertEquals(3, com.app.fourscontracting.domain.ProjectPickerHelper.filter(sorted, "").size());
+
+        // Distance formatting
+        assertEquals("24 m", com.app.fourscontracting.domain.ProjectPickerHelper.formatDistance(24.2f));
+        assertEquals("1.5 km", com.app.fourscontracting.domain.ProjectPickerHelper.formatDistance(1500.0f));
+    }
 }

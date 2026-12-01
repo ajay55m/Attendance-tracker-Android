@@ -316,6 +316,11 @@ public class DashboardActivity extends AppActivity {
         }
 
         updateConnectivityUI();
+        SessionPrefs sp = new SessionPrefs(this);
+        updateManageBadge(sp.getActiveManageCount());
+        if (sp.hasSelfStatusCheckedToday()) {
+            updateSelfBadge(!sp.isSelfClockedInToday());
+        }
     }
 
     @Override
@@ -516,6 +521,43 @@ public class DashboardActivity extends AppActivity {
     }
 
 
+
+    public void navigateToTab(int destId) {
+        BottomNavigationView bottomNav = findViewById(R.id.bottom_nav_view);
+        if (bottomNav != null) {
+            bottomNav.setSelectedItemId(destId);
+        }
+    }
+
+    public void updateManageBadge(int activeCount) {
+        new SessionPrefs(this).saveActiveManageCount(activeCount);
+        BottomNavigationView bottomNav = findViewById(R.id.bottom_nav_view);
+        if (bottomNav == null) return;
+        if (activeCount > 0) {
+            com.google.android.material.badge.BadgeDrawable badge =
+                    bottomNav.getOrCreateBadge(R.id.nav_manage_attendance);
+            badge.setVisible(true);
+            badge.setNumber(activeCount);
+            badge.setBackgroundColor(Color.parseColor("#D97706"));
+            badge.setBadgeTextColor(Color.WHITE);
+        } else {
+            bottomNav.removeBadge(R.id.nav_manage_attendance);
+        }
+    }
+
+    public void updateSelfBadge(boolean needsSelfCheckIn) {
+        BottomNavigationView bottomNav = findViewById(R.id.bottom_nav_view);
+        if (bottomNav == null) return;
+        if (needsSelfCheckIn) {
+            com.google.android.material.badge.BadgeDrawable badge =
+                    bottomNav.getOrCreateBadge(R.id.nav_supervisor_attendance);
+            badge.clearNumber();
+            badge.setVisible(true);
+            badge.setBackgroundColor(Color.parseColor("#EF4444"));
+        } else {
+            bottomNav.removeBadge(R.id.nav_supervisor_attendance);
+        }
+    }
 
     private void refreshActiveFragment() {
         androidx.navigation.fragment.NavHostFragment navHostFragment = (androidx.navigation.fragment.NavHostFragment) getSupportFragmentManager().findFragmentById(R.id.nav_host_fragment);
