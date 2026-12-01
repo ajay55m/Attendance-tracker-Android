@@ -1,5 +1,7 @@
 package com.app.fourscontracting;
 
+
+import com.app.fourscontracting.model.session.SessionPrefs;
 import org.junit.Test;
 import java.util.Calendar;
 import static org.junit.Assert.*;

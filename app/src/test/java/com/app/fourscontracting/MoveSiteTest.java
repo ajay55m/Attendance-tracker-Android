@@ -1,7 +1,10 @@
 package com.app.fourscontracting;
 
-import com.app.fourscontracting.data.MoveEmployeeModel;
-import com.app.fourscontracting.data.MoveRecordModel;
+
+import com.app.fourscontracting.model.entity.Project;
+import com.app.fourscontracting.model.entity.User;
+import com.app.fourscontracting.model.entity.MoveEmployeeModel;
+import com.app.fourscontracting.model.entity.MoveRecordModel;
 
 import org.junit.Test;
 
@@ -96,10 +99,10 @@ public class MoveSiteTest {
 
     @Test
     public void testMoveSiteDepartmentSelectionPreservation() {
-        List<com.app.fourscontracting.data.DepartmentModel> deptList = new ArrayList<>();
-        deptList.add(new com.app.fourscontracting.data.DepartmentModel("", "-- Select Department --"));
-        deptList.add(new com.app.fourscontracting.data.DepartmentModel("5", "4s Contracting Employees"));
-        deptList.add(new com.app.fourscontracting.data.DepartmentModel("9", "Civil Subcontractors"));
+        List<com.app.fourscontracting.model.entity.DepartmentModel> deptList = new ArrayList<>();
+        deptList.add(new com.app.fourscontracting.model.entity.DepartmentModel("", "-- Select Department --"));
+        deptList.add(new com.app.fourscontracting.model.entity.DepartmentModel("5", "4s Contracting Employees"));
+        deptList.add(new com.app.fourscontracting.model.entity.DepartmentModel("9", "Civil Subcontractors"));
 
         // Case: User previously selected Dept ID "9"
         String activeDeptId = "9";
@@ -119,7 +122,7 @@ public class MoveSiteTest {
 
     @Test
     public void testAttendancePayloadMoveIdAndFormFields() {
-        com.app.fourscontracting.data.AttendancePayload payload = new com.app.fourscontracting.data.AttendancePayload();
+        com.app.fourscontracting.model.domain.AttendancePayload payload = new com.app.fourscontracting.model.domain.AttendancePayload();
         payload.empid = "85";
         payload.uid = "34";
         payload.moveId = "MR99";
@@ -149,7 +152,7 @@ public class MoveSiteTest {
     @Test
     public void testAttendancePayloadMoveInAndOutImageParameters() {
         // Move IN image payload parameters
-        com.app.fourscontracting.data.AttendancePayload inPayload = new com.app.fourscontracting.data.AttendancePayload();
+        com.app.fourscontracting.model.domain.AttendancePayload inPayload = new com.app.fourscontracting.model.domain.AttendancePayload();
         inPayload.empid = "43";
         inPayload.uid = "85";
         inPayload.type = "IN";
@@ -165,7 +168,7 @@ public class MoveSiteTest {
         assertEquals("move_in_captured_base64_or_path", inForm.get("photo_in"));
 
         // Move OUT image payload parameters
-        com.app.fourscontracting.data.AttendancePayload outPayload = new com.app.fourscontracting.data.AttendancePayload();
+        com.app.fourscontracting.model.domain.AttendancePayload outPayload = new com.app.fourscontracting.model.domain.AttendancePayload();
         outPayload.empid = "43";
         outPayload.uid = "85";
         outPayload.moveId = "105";

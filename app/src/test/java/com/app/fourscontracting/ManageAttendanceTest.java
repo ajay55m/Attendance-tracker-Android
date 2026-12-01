@@ -1,11 +1,14 @@
 package com.app.fourscontracting;
 
-import com.app.fourscontracting.data.AllocatedProjectModel;
-import com.app.fourscontracting.data.ApiConfig;
-import com.app.fourscontracting.data.AttendancePayload;
-import com.app.fourscontracting.data.AttendanceRecordModel;
-import com.app.fourscontracting.data.ImageLoaderHelper;
-import com.app.fourscontracting.data.MoveRecordModel;
+
+import com.app.fourscontracting.model.entity.Project;
+import com.app.fourscontracting.model.entity.User;
+import com.app.fourscontracting.model.entity.AllocatedProjectModel;
+import com.app.fourscontracting.model.api.ApiConfig;
+import com.app.fourscontracting.model.domain.AttendancePayload;
+import com.app.fourscontracting.model.entity.AttendanceRecordModel;
+import com.app.fourscontracting.view.helper.ImageLoaderHelper;
+import com.app.fourscontracting.model.entity.MoveRecordModel;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -25,7 +28,7 @@ public class ManageAttendanceTest {
         record.put("userid", "85");
         record.put("emp_name", "Worker");
 
-        assertEquals("301", com.app.fourscontracting.data.ManageAttendanceApi.resolveWorkerId(record, "85"));
+        assertEquals("301", com.app.fourscontracting.model.api.ManageAttendanceApi.resolveWorkerId(record, "85"));
     }
 
     @Test
@@ -35,7 +38,7 @@ public class ManageAttendanceTest {
         record.put("empid", "301");
         record.put("userid", "85");
 
-        assertEquals("301", com.app.fourscontracting.data.ManageAttendanceApi.resolveWorkerId(record, "85"));
+        assertEquals("301", com.app.fourscontracting.model.api.ManageAttendanceApi.resolveWorkerId(record, "85"));
     }
 
     @Test
@@ -45,7 +48,7 @@ public class ManageAttendanceTest {
         record.put("userid", "85");
         record.put("employee", new JSONObject().put("id", "301"));
 
-        assertEquals("301", com.app.fourscontracting.data.ManageAttendanceApi.resolveWorkerId(record, "85"));
+        assertEquals("301", com.app.fourscontracting.model.api.ManageAttendanceApi.resolveWorkerId(record, "85"));
     }
 
     @Test
@@ -54,7 +57,7 @@ public class ManageAttendanceTest {
         record.put("id", "2244");
         record.put("userid", "85");
 
-        assertEquals("", com.app.fourscontracting.data.ManageAttendanceApi.resolveWorkerId(record, "85"));
+        assertEquals("", com.app.fourscontracting.model.api.ManageAttendanceApi.resolveWorkerId(record, "85"));
     }
 
     @Test
@@ -368,7 +371,7 @@ public class ManageAttendanceTest {
         AttendanceRecordModel recordWithAttendIdOnly = new AttendanceRecordModel(
                 "2244", "--", "", "Worker Name", "Site A", "08:00:00", "", 0.0, true, false, "", ""
         );
-        String resolvedId2 = com.app.fourscontracting.ui.attendance.ManageAttendanceFragment.resolveTargetWorkerId(recordWithAttendIdOnly, "85");
+        String resolvedId2 = com.app.fourscontracting.controller.labour.ManageAttendanceFragment.resolveTargetWorkerId(recordWithAttendIdOnly, "85");
         assertEquals("", resolvedId2);
         assertNotEquals("2244", resolvedId2);
     }
@@ -378,8 +381,8 @@ public class ManageAttendanceTest {
         AttendanceRecordModel record = new AttendanceRecordModel(
                 "1001", "85", "RST/001", "Standard Worker", "Site A", "09:00:00", "", 0.0, true, false, "", ""
         );
-        String resolvedFragmentId = com.app.fourscontracting.ui.attendance.ManageAttendanceFragment.resolveTargetWorkerId(record);
-        String resolvedActivityId = com.app.fourscontracting.ui.attendance.ManageAttendanceFragment.resolveTargetWorkerId(record);
+        String resolvedFragmentId = com.app.fourscontracting.controller.labour.ManageAttendanceFragment.resolveTargetWorkerId(record);
+        String resolvedActivityId = com.app.fourscontracting.controller.labour.ManageAttendanceFragment.resolveTargetWorkerId(record);
 
         assertEquals("RST/001", resolvedFragmentId);
         assertEquals("RST/001", resolvedActivityId);
@@ -390,8 +393,8 @@ public class ManageAttendanceTest {
         AttendanceRecordModel record = new AttendanceRecordModel(
                 "1002", "43", "--", "Standard Worker", "Site A", "09:00:00", "", 0.0, true, false, "", ""
         );
-        String resolvedFragmentId = com.app.fourscontracting.ui.attendance.ManageAttendanceFragment.resolveTargetWorkerId(record, "85");
-        String resolvedActivityId = com.app.fourscontracting.ui.attendance.ManageAttendanceFragment.resolveTargetWorkerId(record, "85");
+        String resolvedFragmentId = com.app.fourscontracting.controller.labour.ManageAttendanceFragment.resolveTargetWorkerId(record, "85");
+        String resolvedActivityId = com.app.fourscontracting.controller.labour.ManageAttendanceFragment.resolveTargetWorkerId(record, "85");
 
         assertEquals("43", resolvedFragmentId);
         assertEquals("43", resolvedActivityId);
@@ -404,7 +407,7 @@ public class ManageAttendanceTest {
                 "--", supervisorUid, "--", "Standard Worker", "Site A", "09:00:00", "", 0.0, true, false, "", ""
         );
 
-        String resolvedId = com.app.fourscontracting.ui.attendance.ManageAttendanceFragment.resolveTargetWorkerId(record, supervisorUid);
+        String resolvedId = com.app.fourscontracting.controller.labour.ManageAttendanceFragment.resolveTargetWorkerId(record, supervisorUid);
         assertEquals("", resolvedId);
     }
 
@@ -418,7 +421,7 @@ public class ManageAttendanceTest {
                 attendId, supervisorUid, workerEmpId, "Standard Worker", "Site A", "08:30:00", "", 0.0, true, false, "", ""
         );
 
-        String targetWorkerId = com.app.fourscontracting.ui.attendance.ManageAttendanceFragment.resolveTargetWorkerId(record);
+        String targetWorkerId = com.app.fourscontracting.controller.labour.ManageAttendanceFragment.resolveTargetWorkerId(record);
         assertEquals(workerEmpId, targetWorkerId);
 
         // Verify checkout payload params construction for employee out:
@@ -571,7 +574,7 @@ public class ManageAttendanceTest {
         for (int i = 0; i < recordsArray.length(); i++) {
             JSONObject rObj = recordsArray.getJSONObject(i);
             String attendIdVal = rObj.optString("attend_id", "");
-            String empIdVal = com.app.fourscontracting.data.ManageAttendanceApi.resolveWorkerId(rObj, "141");
+            String empIdVal = com.app.fourscontracting.model.api.ManageAttendanceApi.resolveWorkerId(rObj, "141");
             String firstNameVal = rObj.optString("first_name", "");
             String projNameVal = rObj.optString("projname", "");
             String timeInVal = rObj.optString("timein", "");
@@ -595,7 +598,7 @@ public class ManageAttendanceTest {
         assertEquals("38", worker1.getEmpId());
         assertEquals("Aksir Miah", worker1.getFirstName());
         assertTrue(worker1.isActive());
-        assertEquals("38", com.app.fourscontracting.ui.attendance.ManageAttendanceFragment.resolveTargetWorkerId(worker1, "141"));
+        assertEquals("38", com.app.fourscontracting.controller.labour.ManageAttendanceFragment.resolveTargetWorkerId(worker1, "141"));
 
         // Second worker: HAZUR MASIH (Completed)
         AttendanceRecordModel worker2 = parsedList.get(1);

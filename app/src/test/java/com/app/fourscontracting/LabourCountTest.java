@@ -1,6 +1,6 @@
 package com.app.fourscontracting;
 
-import com.app.fourscontracting.data.LabourEmployeeModel;
+import com.app.fourscontracting.model.entity.LabourEmployeeModel;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -119,10 +119,10 @@ public class LabourCountTest {
 
     @Test
     public void testResolveDepartmentTargetPosition() {
-        List<com.app.fourscontracting.data.DepartmentModel> fullList = new ArrayList<>();
-        fullList.add(new com.app.fourscontracting.data.DepartmentModel("", "-- Select Department --"));
-        fullList.add(new com.app.fourscontracting.data.DepartmentModel("5", "4s Contracting Employees"));
-        fullList.add(new com.app.fourscontracting.data.DepartmentModel("12", "Electrical Subcontractors"));
+        List<com.app.fourscontracting.model.entity.DepartmentModel> fullList = new ArrayList<>();
+        fullList.add(new com.app.fourscontracting.model.entity.DepartmentModel("", "-- Select Department --"));
+        fullList.add(new com.app.fourscontracting.model.entity.DepartmentModel("5", "4s Contracting Employees"));
+        fullList.add(new com.app.fourscontracting.model.entity.DepartmentModel("12", "Electrical Subcontractors"));
 
         // Case 1: Initial launch (no history) -> resolves to Dept 5 ("4s Contracting Employees")
         String activeDeptIdInitial = "";

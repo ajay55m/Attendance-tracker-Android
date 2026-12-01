@@ -1,5 +1,9 @@
 package com.app.fourscontracting;
 
+
+import com.app.fourscontracting.model.entity.Project;
+import com.app.fourscontracting.model.entity.User;
+import com.app.fourscontracting.model.session.UserLocalStore;
 import org.junit.Test;
 
 import static org.junit.Assert.*;

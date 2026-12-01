@@ -1,7 +1,7 @@
 package com.app.fourscontracting;
 
-import com.app.fourscontracting.data.AttendancePayload;
-import com.app.fourscontracting.data.AttendanceRecordModel;
+import com.app.fourscontracting.model.domain.AttendancePayload;
+import com.app.fourscontracting.model.entity.AttendanceRecordModel;
 
 import org.junit.Test;
 

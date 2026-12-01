@@ -1,5 +1,15 @@
 package com.app.fourscontracting;
 
+
+
+import com.app.fourscontracting.model.domain.LocationVerifier;
+import com.app.fourscontracting.controller.location.LocationActivity;
+import com.app.fourscontracting.controller.location.LocationVerifyActivity;
+import com.app.fourscontracting.model.entity.LocationModel;
+import com.app.fourscontracting.model.entity.Project;
+import com.app.fourscontracting.model.entity.ProjectModel;
+import com.app.fourscontracting.model.entity.User;
+import com.app.fourscontracting.model.session.SessionPrefs;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -414,8 +424,8 @@ public class LocationVerificationFlowTest {
 
         java.util.List<org.json.JSONObject> locData = java.util.Arrays.asList(farLoc, nearLoc);
 
-        java.util.List<com.app.fourscontracting.domain.ProjectPickerHelper.ProjectEntry> sorted =
-                com.app.fourscontracting.domain.ProjectPickerHelper.buildSortedList(
+        java.util.List<com.app.fourscontracting.model.domain.ProjectPickerHelper.ProjectEntry> sorted =
+                com.app.fourscontracting.model.domain.ProjectPickerHelper.buildSortedList(
                         rawProjects, locData, true, 8.18612, 77.42530);
 
         assertEquals(3, sorted.size());
@@ -432,12 +442,12 @@ public class LocationVerificationFlowTest {
         assertEquals("", sorted.get(2).getDistanceLabel());
 
         // Filter tests
-        assertEquals(1, com.app.fourscontracting.domain.ProjectPickerHelper.filter(sorted, "kcc").size());
-        assertEquals(1, com.app.fourscontracting.domain.ProjectPickerHelper.filter(sorted, "Electrical").size());
-        assertEquals(3, com.app.fourscontracting.domain.ProjectPickerHelper.filter(sorted, "").size());
+        assertEquals(1, com.app.fourscontracting.model.domain.ProjectPickerHelper.filter(sorted, "kcc").size());
+        assertEquals(1, com.app.fourscontracting.model.domain.ProjectPickerHelper.filter(sorted, "Electrical").size());
+        assertEquals(3, com.app.fourscontracting.model.domain.ProjectPickerHelper.filter(sorted, "").size());
 
         // Distance formatting
-        assertEquals("24 m", com.app.fourscontracting.domain.ProjectPickerHelper.formatDistance(24.2f));
-        assertEquals("1.5 km", com.app.fourscontracting.domain.ProjectPickerHelper.formatDistance(1500.0f));
+        assertEquals("24 m", com.app.fourscontracting.model.domain.ProjectPickerHelper.formatDistance(24.2f));
+        assertEquals("1.5 km", com.app.fourscontracting.model.domain.ProjectPickerHelper.formatDistance(1500.0f));
     }
 }

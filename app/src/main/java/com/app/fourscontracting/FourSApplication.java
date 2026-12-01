@@ -2,6 +2,8 @@ package com.app.fourscontracting;
 
 
 
+
+import com.app.fourscontracting.view.helper.FontScaleHelper;
 import android.content.Context;
 
 

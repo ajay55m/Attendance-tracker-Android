@@ -1,7 +1,7 @@
 package com.app.fourscontracting;
 
-import com.app.fourscontracting.data.AttendanceCodes;
-import com.app.fourscontracting.data.AttendanceResult;
+import com.app.fourscontracting.model.domain.AttendanceCodes;
+import com.app.fourscontracting.model.domain.AttendanceResult;
 
 import org.junit.Test;
 

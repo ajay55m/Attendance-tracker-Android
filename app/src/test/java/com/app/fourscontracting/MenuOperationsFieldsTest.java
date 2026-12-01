@@ -1,12 +1,14 @@
 package com.app.fourscontracting;
 
-import com.app.fourscontracting.data.AllocatedProjectModel;
-import com.app.fourscontracting.data.AttendancePayload;
-import com.app.fourscontracting.data.AttendanceRecordModel;
-import com.app.fourscontracting.data.DepartmentModel;
-import com.app.fourscontracting.data.LabourEmployeeModel;
-import com.app.fourscontracting.data.MoveEmployeeModel;
-import com.app.fourscontracting.data.MoveRecordModel;
+
+import com.app.fourscontracting.controller.labour.SettingFragment;
+import com.app.fourscontracting.model.entity.AllocatedProjectModel;
+import com.app.fourscontracting.model.domain.AttendancePayload;
+import com.app.fourscontracting.model.entity.AttendanceRecordModel;
+import com.app.fourscontracting.model.entity.DepartmentModel;
+import com.app.fourscontracting.model.entity.LabourEmployeeModel;
+import com.app.fourscontracting.model.entity.MoveEmployeeModel;
+import com.app.fourscontracting.model.entity.MoveRecordModel;
 
 import org.json.JSONArray;
 import org.json.JSONObject;

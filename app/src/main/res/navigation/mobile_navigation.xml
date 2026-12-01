@@ -7,43 +7,43 @@
 
     <fragment
         android:id="@+id/nav_home"
-        android:name="com.app.fourscontracting.ui.home.HomeFragment"
+        android:name="com.app.fourscontracting.controller.dashboard.HomeFragment"
         android:label="Leave Request"
         tools:layout="@layout/fragment_home" />
 
     <fragment
         android:id="@+id/nav_calendar"
-        android:name="com.app.fourscontracting.ui.slideshow.SlideshowFragment"
+        android:name="com.app.fourscontracting.controller.dashboard.SlideshowFragment"
         android:label="Leave Approval"
         tools:layout="@layout/fragment_slideshow" />
 
     <fragment
         android:id="@+id/nav_profile"
-        android:name="com.app.fourscontracting.SettingFragment"
+        android:name="com.app.fourscontracting.controller.labour.SettingFragment"
         android:label="Labour Management"
         tools:layout="@layout/fragment_setting" />
 
     <fragment
         android:id="@+id/nav_move_site"
-        android:name="com.app.fourscontracting.ui.move.MoveSiteFragment"
+        android:name="com.app.fourscontracting.controller.move.MoveSiteFragment"
         android:label="Move Site"
         tools:layout="@layout/fragment_move_site" />
 
     <fragment
         android:id="@+id/nav_manage_move_site"
-        android:name="com.app.fourscontracting.ui.move.ManageMoveSiteFragment"
+        android:name="com.app.fourscontracting.controller.move.ManageMoveSiteFragment"
         android:label="Manage Move Site"
         tools:layout="@layout/fragment_manage_move_site" />
 
     <fragment
         android:id="@+id/nav_manage_attendance"
-        android:name="com.app.fourscontracting.ui.attendance.ManageAttendanceFragment"
+        android:name="com.app.fourscontracting.controller.labour.ManageAttendanceFragment"
         android:label="Manage Attendance"
         tools:layout="@layout/fragment_manage_attendance" />
 
     <fragment
         android:id="@+id/nav_supervisor_attendance"
-        android:name="com.app.fourscontracting.ui.supervisor.SupervisorAttendanceFragment"
+        android:name="com.app.fourscontracting.controller.labour.SupervisorAttendanceFragment"
         android:label="Self Attendance"
         tools:layout="@layout/fragment_supervisor_attendance" />
 
