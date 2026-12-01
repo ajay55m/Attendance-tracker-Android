@@ -113,7 +113,9 @@
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_project_picker"
         android:layout_width="match_parent"
-        android:layout_height="340dp"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:minHeight="200dp"
         android:layout_marginTop="10dp"
         android:clipToPadding="false"
         android:scrollbars="vertical" />

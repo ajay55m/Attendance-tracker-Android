@@ -19,17 +19,19 @@
         android:orientation="vertical"
         android:padding="14dp">
 
-        <!-- Top Header Row: Worker Name, Subtitle Project, Status Badge -->
-        <RelativeLayout
+        <!-- Top Header Row: Worker Name, Subtitle Project, Action/Status Badge (weighted LinearLayout avoids RelativeLayout overlap on narrow phones) -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp">
+            android:layout_marginBottom="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_alignParentStart="true"
-                android:layout_toStartOf="@+id/tv_move_status_pill"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -49,25 +51,30 @@
                 </FrameLayout>
 
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
+                    android:layout_weight="1"
                     android:orientation="vertical">
 
                     <TextView
                         android:id="@+id/tv_move_emp_name"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:ellipsize="end"
                         android:fontFamily="sans-serif-black"
+                        android:maxLines="2"
                         android:text="Worker Name"
                         android:textColor="#0F172A"
                         android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/tv_move_proj_name"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
                         android:text="Project Location"
                         android:textColor="#64748B"
                         android:textSize="11sp" />
@@ -77,8 +84,6 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_alignParentEnd="true"
-                android:layout_centerVertical="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -86,11 +91,15 @@
                     android:id="@+id/btn_move_out"
                     style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="40dp"
+                    android:minWidth="64dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
                     android:layout_marginEnd="6dp"
-                    android:minWidth="60dp"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:paddingVertical="6dp"
                     android:text="MOVE OUT"
                     android:textAllCaps="true"
                     android:textColor="#FFFFFF"
@@ -98,7 +107,7 @@
                     android:textStyle="bold"
                     android:visibility="gone"
                     app:backgroundTint="#DC2626"
-                    app:cornerRadius="16dp" />
+                    app:cornerRadius="20dp" />
 
                 <TextView
                     android:id="@+id/tv_move_status_pill"
@@ -113,7 +122,7 @@
                     android:textColor="#6366F1"
                     android:textSize="10sp" />
             </LinearLayout>
-        </RelativeLayout>
+        </LinearLayout>
 
         <!-- Shift Timeline Row: Side-by-side IN & OUT Time Metric Boxes -->
         <LinearLayout

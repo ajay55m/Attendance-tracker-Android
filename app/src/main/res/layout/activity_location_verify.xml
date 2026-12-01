@@ -3,11 +3,13 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F4FAFC">
+    android:background="#F4FAFC"
+    android:fitsSystemWindows="true">
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:clipToPadding="false"
         android:fillViewport="true"
         android:overScrollMode="never">
 
@@ -15,33 +17,37 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="16dp"
-            android:paddingTop="12dp"
-            android:paddingEnd="16dp"
+            android:paddingStart="14dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="14dp"
             android:paddingBottom="24dp">
 
             <!-- 1. Top Header Pill Bar (User & Live Date Time) -->
             <LinearLayout
                 android:id="@+id/header_info_bar"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:background="@drawable/bg_top_header_pill"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="12dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="6dp">
 
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginEnd="5dp"
                         android:src="@drawable/ic_baseline_person_24"
                         app:tint="#03045E" />
 
@@ -73,9 +79,9 @@
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_marginEnd="4dp"
                         android:src="@drawable/ic_baseline_calendar_today_24"
                         app:tint="#0077B6" />
 
@@ -83,10 +89,12 @@
                         android:id="@+id/tv_verify_datetime"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
                         android:text="Tue, 11 Aug 2026 | 12:18:57 PM"
                         android:textColor="#0077B6"
-                        android:textSize="11sp" />
+                        android:textSize="10sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -136,13 +144,15 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:baselineAligned="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <!-- Left: Map Preview Graphic -->
+                    <!-- Left: Map Preview Graphic (proportional weight for small screens) -->
                     <com.google.android.material.card.MaterialCardView
-                        android:layout_width="145dp"
-                        android:layout_height="95dp"
+                        android:layout_width="0dp"
+                        android:layout_height="92dp"
+                        android:layout_weight="0.85"
                         app:cardCornerRadius="16dp"
                         app:cardElevation="0dp"
                         app:strokeColor="#7ECEE2"
@@ -151,16 +161,16 @@
                         <ImageView
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:scaleType="fitXY"
+                            android:scaleType="centerCrop"
                             android:src="@drawable/bg_map_preview_graphic" />
                     </com.google.android.material.card.MaterialCardView>
 
                     <!-- Right: White GPS Coordinates Box -->
                     <com.google.android.material.card.MaterialCardView
                         android:layout_width="0dp"
-                        android:layout_height="95dp"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
+                        android:layout_height="92dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1.15"
                         app:cardBackgroundColor="#FFFFFF"
                         app:cardCornerRadius="16dp"
                         app:cardElevation="4dp">
@@ -326,15 +336,17 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="24dp"
+                        android:layout_marginBottom="20dp"
+                        android:baselineAligned="false"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
                         <!-- GPS Verificate Pill -->
                         <com.google.android.material.card.MaterialCardView
                             android:layout_width="wrap_content"
-                            android:layout_height="44dp"
-                            android:layout_marginEnd="10dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="44dp"
+                            android:layout_marginEnd="8dp"
                             app:cardBackgroundColor="#F8FAFC"
                             app:cardCornerRadius="12dp"
                             app:cardElevation="2dp"
@@ -344,15 +356,16 @@
                             <LinearLayout
                                 android:layout_width="wrap_content"
                                 android:layout_height="match_parent"
+                                android:minHeight="44dp"
                                 android:gravity="center"
                                 android:orientation="horizontal"
-                                android:paddingStart="12dp"
-                                android:paddingEnd="12dp">
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp">
 
                                 <ImageView
-                                    android:layout_width="16dp"
-                                    android:layout_height="16dp"
-                                    android:layout_marginEnd="6dp"
+                                    android:layout_width="15dp"
+                                    android:layout_height="15dp"
+                                    android:layout_marginEnd="5dp"
                                     android:src="@drawable/ic_target_gps_24"
                                     app:tint="#03045E" />
 
@@ -360,7 +373,8 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:fontFamily="sans-serif-bold"
-                                    android:text="GPS Verificate"
+                                    android:maxLines="1"
+                                    android:text="GPS Check"
                                     android:textColor="#03045E"
                                     android:textSize="11sp" />
                             </LinearLayout>
@@ -369,7 +383,8 @@
                         <!-- Verification Progress Box -->
                         <com.google.android.material.card.MaterialCardView
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="44dp"
                             android:layout_weight="1"
                             app:cardBackgroundColor="#F8FAFC"
                             app:cardCornerRadius="12dp"
@@ -379,11 +394,12 @@
 
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="44dp"
                                 android:gravity="center_vertical"
                                 android:orientation="vertical"
-                                android:paddingStart="12dp"
-                                android:paddingEnd="12dp">
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -395,8 +411,10 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
+                                        android:ellipsize="end"
                                         android:fontFamily="sans-serif-medium"
-                                        android:text="Verification Progress"
+                                        android:maxLines="1"
+                                        android:text="Progress"
                                         android:textColor="#64748B"
                                         android:textSize="10sp" />
 
@@ -427,15 +445,19 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnVerify"
                         android:layout_width="match_parent"
-                        android:layout_height="58dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="54dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:paddingVertical="12dp"
                         android:fontFamily="sans-serif-black"
-                        android:letterSpacing="0.05"
+                        android:letterSpacing="0.04"
                         android:text="VERIFY GPS CHECK"
                         android:textColor="#FFFFFF"
                         android:textSize="15sp"
                         android:textStyle="bold"
                         app:backgroundTint="#03045E"
-                        app:cornerRadius="29dp"
+                        app:cornerRadius="27dp"
                         app:elevation="6dp" />
 
                 </LinearLayout>

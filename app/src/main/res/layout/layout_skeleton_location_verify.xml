@@ -6,6 +6,7 @@
     android:layout_height="match_parent"
     android:background="#F4FAFC"
     android:clickable="true"
+    android:fitsSystemWindows="true"
     android:focusable="true"
     android:visibility="visible">
 
@@ -14,26 +15,28 @@
         android:id="@+id/top_nav_bar"
         android:layout_width="match_parent"
         android:layout_height="56dp"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp">
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
 
         <ImageView
             android:id="@+id/btn_blueprint_top_back"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_alignParentStart="true"
             android:layout_centerVertical="true"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
-            android:padding="4dp"
+            android:padding="12dp"
             android:src="@drawable/ic_baseline_arrow_back_24"
             app:tint="#03045E" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_centerInParent="true"
+            android:layout_centerVertical="true"
+            android:layout_toStartOf="@id/btn_blueprint_top_menu"
+            android:layout_toEndOf="@id/btn_blueprint_top_back"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -47,8 +50,10 @@
                 android:id="@+id/tv_top_nav_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-black"
-                android:letterSpacing="0.08"
+                android:letterSpacing="0.06"
+                android:maxLines="1"
                 android:text="REFINING COORDINATES"
                 android:textColor="#03045E"
                 android:textSize="12sp" />
@@ -56,14 +61,14 @@
 
         <ImageView
             android:id="@+id/btn_blueprint_top_menu"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_alignParentEnd="true"
             android:layout_centerVertical="true"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
-            android:padding="2dp"
+            android:padding="12dp"
             android:src="@drawable/ic_baseline_more_vert_24"
             app:tint="#03045E" />
     </RelativeLayout>
@@ -452,14 +457,18 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_blueprint_proceed"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="wrap_content"
+                android:minHeight="52dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingVertical="10dp"
                 android:fontFamily="sans-serif-black"
-                android:letterSpacing="0.05"
+                android:letterSpacing="0.04"
                 android:text="PROCEED WITH CAPTURE"
                 android:textColor="#FFFFFF"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 app:backgroundTint="#03045E"
-                app:cornerRadius="28dp"
+                app:cornerRadius="26dp"
                 app:elevation="8dp"
                 app:icon="@drawable/ic_baseline_camera_alt_24"
                 app:iconGravity="textStart"
@@ -478,13 +487,18 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_blueprint_retry"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingVertical="10dp"
                 android:layout_marginBottom="8dp"
                 android:fontFamily="sans-serif-bold"
                 android:text="RETRY VERIFICATION"
                 android:textColor="#FFFFFF"
+                android:textSize="14sp"
                 app:backgroundTint="#EF4444"
-                app:cornerRadius="26dp" />
+                app:cornerRadius="24dp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -495,24 +509,44 @@
                     android:id="@+id/btn_blueprint_reselect"
                     style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="8dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
+                    android:maxLines="1"
                     android:text="CHANGE SITE"
                     android:textColor="#0077B6"
-                    app:cornerRadius="23dp"
+                    android:textSize="12sp"
+                    app:autoSizeMaxTextSize="13sp"
+                    app:autoSizeMinTextSize="10sp"
+                    app:autoSizeTextType="uniform"
+                    app:cornerRadius="24dp"
                     app:strokeColor="#0077B6" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_blueprint_leave"
                     style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="8dp"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
+                    android:maxLines="1"
                     android:text="EXIT"
                     android:textColor="#64748B"
-                    app:cornerRadius="23dp"
+                    android:textSize="12sp"
+                    app:autoSizeMaxTextSize="13sp"
+                    app:autoSizeMinTextSize="10sp"
+                    app:autoSizeTextType="uniform"
+                    app:cornerRadius="24dp"
                     app:strokeColor="#CBD5E1" />
             </LinearLayout>
         </LinearLayout>

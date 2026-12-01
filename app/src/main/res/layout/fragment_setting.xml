@@ -34,6 +34,7 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
@@ -43,41 +44,46 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-black"
-                    android:letterSpacing="0.08"
+                    android:letterSpacing="0.06"
                     android:text="SITE: "
                     android:textColor="#0077B6"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <!-- Bold Executive Dark Navy Site Location Name -->
                 <TextView
                     android:id="@+id/tv_labour_location"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-black"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:text="—"
                     android:textColor="#03045E"
-                    android:textSize="16sp" />
+                    android:textSize="15sp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/btn_change_site"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minHeight="40dp"
                 android:background="@drawable/bg_move_change_loc"
+                android:clickable="true"
                 android:elevation="2dp"
-                android:gravity="center_vertical"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
+                android:paddingStart="12dp"
                 android:paddingTop="8dp"
-                android:paddingEnd="14dp"
+                android:paddingEnd="12dp"
                 android:paddingBottom="8dp">
 
                 <ImageView
                     android:layout_width="14dp"
                     android:layout_height="14dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="5dp"
                     android:src="@drawable/ic_baseline_swap_horiz_24"
                     app:tint="#FFFFFF" />
 
@@ -85,8 +91,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-black"
-                    android:letterSpacing="0.06"
-                    android:text="CHANGE LOCATION"
+                    android:letterSpacing="0.04"
+                    android:maxLines="1"
+                    android:text="CHANGE SITE"
                     android:textAllCaps="true"
                     android:textColor="#FFFFFF"
                     android:textSize="10sp" />
