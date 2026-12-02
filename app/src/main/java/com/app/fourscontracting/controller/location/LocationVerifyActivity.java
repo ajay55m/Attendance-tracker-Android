@@ -871,28 +871,15 @@ public class LocationVerifyActivity extends AppActivity {
                 JSONArray array = new JSONArray(response);
                 for (int i = 0; i < array.length(); i++) {
                     JSONObject obj = array.getJSONObject(i);
-                    applyTestSiteFallbackIfNeeded(obj);
                     locationData.add(obj);
                 }
             } catch (Exception e) {
                 e.printStackTrace();
             } finally {
-                if (locationData.isEmpty()) {
-                    JSONObject testSite = createDefaultTestSite();
-                    if (testSite != null) {
-                        locationData.add(testSite);
-                    }
-                }
                 onAllGeofencesLoaded();
             }
         }, error -> {
             error.printStackTrace();
-            if (locationData.isEmpty()) {
-                JSONObject testSite = createDefaultTestSite();
-                if (testSite != null) {
-                    locationData.add(testSite);
-                }
-            }
             onAllGeofencesLoaded();
         }) {
             @Override
@@ -1302,15 +1289,7 @@ public class LocationVerifyActivity extends AppActivity {
                 JSONArray array = new JSONArray(response);
                 for (int i = 0; i < array.length(); i++) {
                     JSONObject obj = array.getJSONObject(i);
-                    applyTestSiteFallbackIfNeeded(obj);
                     locationData.add(obj);
-                }
-                
-                if (locationData.isEmpty() && ("12".equals(projId) || "RST".equalsIgnoreCase(projId))) {
-                    JSONObject testSite = createDefaultTestSite();
-                    if (testSite != null) {
-                        locationData.add(testSite);
-                    }
                 }
                 
                 if (!locationData.isEmpty()) {
@@ -2819,34 +2798,6 @@ public class LocationVerifyActivity extends AppActivity {
         }
     }
 
-    private void applyTestSiteFallbackIfNeeded(JSONObject obj) {
-        if (obj == null) return;
-        try {
-            String pId = obj.optString("id", obj.optString("projectid", ""));
-            String pCode = obj.optString("project_code", obj.optString("projname", ""));
-            if (("12".equals(pId) || "RST".equalsIgnoreCase(pCode)) && obj.optDouble("latitude", 0.0) == 0.0) {
-                obj.put("latitude", 8.18633539028384);
-                obj.put("longitude", 77.4253174576706);
-                obj.put("max_latitude", 8.18733539);
-                obj.put("max_longtitude", 77.42631746);
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private JSONObject createDefaultTestSite() {
-        try {
-            JSONObject testSite = new JSONObject();
-            testSite.put("id", "12");
-            testSite.put("projectid", "12");
-            testSite.put("projname", "RST");
-            testSite.put("project_code", "RST");
-            applyTestSiteFallbackIfNeeded(testSite);
-            return testSite;
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
     private double[] extractSiteCoordinates(JSONObject siteObj) {
         if (siteObj == null) return null;
         double dbLat = siteObj.optDouble("latitude", 0.0);
@@ -2857,18 +2808,7 @@ public class LocationVerifyActivity extends AppActivity {
             maxLon = siteObj.optDouble("max_longitude", 0.0);
         }
         if (dbLat == 0.0 && dbLon == 0.0) {
-            String tempId = siteObj.optString("projectid", siteObj.optString("id", ""));
-            String pCode = siteObj.optString("project_code", siteObj.optString("projname", ""));
-            if ("12".equals(tempId) || "RST".equalsIgnoreCase(pCode)) {
-                dbLat = 8.18633539028384;
-                dbLon = 77.4253174576706;
-                if (maxLat == 0.0 && maxLon == 0.0) {
-                    maxLat = 8.18733539;
-                    maxLon = 77.42631746;
-                }
-            } else {
-                return null;
-            }
+            return null;
         }
         return new double[]{dbLat, dbLon, maxLat, maxLon};
     }
