@@ -1014,13 +1014,7 @@ public class SupervisorAttendanceFragment extends Fragment
         intent.putExtra("is_movement", true);
         intent.putExtra("uid", sUid);
 
-        String projectCode = pName;
-        if (projectCode != null && projectCode.contains(" - ")) {
-            projectCode = projectCode.split(" - ")[0].trim();
-        }
-        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
-            projectCode = "RST";
-        }
+        String projectCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(pName, record.getProjName());
         intent.putExtra("project_id", projectCode);
         intent.putExtra("project_code", projectCode);
         intent.putExtra("departmentid", projectCode);
@@ -1461,16 +1455,11 @@ public class SupervisorAttendanceFragment extends Fragment
             intent.putExtra("id", selfAttendId);
         }
         String boq = sessionPrefs != null ? sessionPrefs.getBoqName() : "";
-        String pName = !TextUtils.isEmpty(boq) ? boq : (!TextUtils.isEmpty(projName) ? projName : (sessionPrefs != null ? sessionPrefs.getProjectName() : ""));
-        if (pName != null && pName.contains(" - ")) {
-            pName = pName.split(" - ")[0].trim();
-        }
-        if (pName == null || pName.isEmpty() || "Verified Site".equalsIgnoreCase(pName) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pName)) {
-            pName = "RST";
-        }
-        String targetLocId = !TextUtils.isEmpty(locationId) ? locationId : sessionPrefs.getLocationId();
-        if (targetLocId == null || targetLocId.isEmpty() || "0".equals(targetLocId)) {
-            targetLocId = "12";
+        String pName = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
+                boq, !TextUtils.isEmpty(projName) ? projName : (sessionPrefs != null ? sessionPrefs.getProjectName() : ""));
+        String targetLocId = !TextUtils.isEmpty(locationId) ? locationId : (sessionPrefs != null ? sessionPrefs.getLocationId() : "");
+        if ("0".equals(targetLocId)) {
+            targetLocId = "";
         }
         intent.putExtra("project_id", pName);
         intent.putExtra("project_code", pName);
@@ -1644,14 +1633,8 @@ public class SupervisorAttendanceFragment extends Fragment
         String targetLocId = sessionPrefs.getLocationId();
         String targetProjName = sessionPrefs.getBoqName();
         if (TextUtils.isEmpty(targetProjName)) targetProjName = sessionPrefs.getProjectName();
-        if (TextUtils.isEmpty(targetProjName)) targetProjName = record.getProjName();
-        String projectCode = targetProjName;
-        if (projectCode != null && projectCode.contains(" - ")) {
-            projectCode = projectCode.split(" - ")[0].trim();
-        }
-        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
-            projectCode = "RST";
-        }
+        String projectCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
+                targetProjName, record.getProjName());
 
         Intent intent = new Intent(context, com.app.fourscontracting.controller.location.LocationActivity.class);
         intent.putExtra("empid", targetWorkerId);

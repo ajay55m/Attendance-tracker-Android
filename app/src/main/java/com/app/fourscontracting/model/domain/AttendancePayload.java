@@ -65,17 +65,21 @@ public class AttendancePayload {
     }
 
     public static String resolveProjectCode(String pId, String pName) {
-        String code = "";
-        if (pId != null && !pId.trim().isEmpty() && !isNumeric(pId.trim()) && !"Verified Site".equalsIgnoreCase(pId.trim())) {
-            code = pId.trim();
-        } else if (pName != null && !pName.trim().isEmpty() && !isNumeric(pName.trim()) && !"Verified Site".equalsIgnoreCase(pName.trim())) {
-            code = pName.trim();
+        String code = extractValidProjectCode(pId);
+        if (!code.isEmpty()) {
+            return code;
         }
+        return extractValidProjectCode(pName);
+    }
+
+    private static String extractValidProjectCode(String raw) {
+        if (raw == null) return "";
+        String code = raw.trim();
         if (code.contains(" - ")) {
             code = code.split(" - ")[0].trim();
         }
         if (code.isEmpty() || isNumeric(code) || "Verified Site".equalsIgnoreCase(code)) {
-            code = "RST";
+            return "";
         }
         return code;
     }

@@ -108,6 +108,7 @@ public class LocationVerifyActivity extends AppActivity {
         });
     }
     List<JSONObject> locationData = new ArrayList<>();
+    private final List<Project> activeProjectList = new ArrayList<>();
     String empId = "", empName = "", projectId = "", deptId = "", type = "IN", managerUid = "";
     String selectedProjectId = "";
     private String moveId = "";
@@ -117,6 +118,7 @@ public class LocationVerifyActivity extends AppActivity {
     private boolean isChangeSite = false;
     private boolean hasStartedAutoVerify = false;
     private boolean hasCompletedVerification = false;
+    private boolean dismissingDuplicate = false;
     private String lockedLocationId = null;
     private FusedLocationProviderClient fusedLocationClient;
     private LoadingManager loadingManager;
@@ -315,11 +317,25 @@ public class LocationVerifyActivity extends AppActivity {
         }
     }
 
+    private void finishWithVerifiedResult(Intent resultIntent) {
+        if (resultIntent != null) {
+            setResult(RESULT_OK, resultIntent);
+        }
+        if (getCallingActivity() == null) {
+            Intent dashboardIntent = new Intent(LocationVerifyActivity.this, DashboardActivity.class);
+            dashboardIntent.putExtra("destination_id", R.id.nav_profile);
+            dashboardIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(dashboardIntent);
+        }
+        finish();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (isVerificationActive) {
             Log.w("LOCATION_VERIFY", "LocationVerifyActivity already active, dismissing duplicate instance.");
+            dismissingDuplicate = true;
             finish();
             return;
         }
@@ -396,8 +412,7 @@ public class LocationVerifyActivity extends AppActivity {
                         String savedName = session.getProjectName();
                         resultIntent.putExtra("location_id", savedId);
                         resultIntent.putExtra("project_name", savedName);
-                        setResult(RESULT_OK, resultIntent);
-                        finish();
+                        finishWithVerifiedResult(resultIntent);
                         return;
                     }
                     String targetAction = (pendingAction != null && !pendingAction.trim().isEmpty()) ? pendingAction : type;
@@ -456,8 +471,7 @@ public class LocationVerifyActivity extends AppActivity {
                     resultIntent.putExtra("projname", savedName);
                     resultIntent.putExtra("VERIFIED", "true");
                     resultIntent.putExtra("VERIFICATION_TOKEN", session.getVerificationToken());
-                    setResult(RESULT_OK, resultIntent);
-                    finish();
+                    finishWithVerifiedResult(resultIntent);
                     return;
                 }
             }
@@ -723,11 +737,12 @@ public class LocationVerifyActivity extends AppActivity {
                         for (int i = 0; i < projectsArray.length(); i++) {
                             JSONObject projObj = projectsArray.optJSONObject(i);
                             if (projObj == null) continue;
-                            String proj = projObj.optString("projname", "");
-                            if (proj.isEmpty()) proj = projObj.optString("project_code", "");
-                            String id = projObj.optString("id", "");
+                            String locName = optCleanJsonString(projObj, "location_name", "locationname", "loc_name", "site_name");
+                            String proj = optCleanJsonString(projObj, "projname", "project_code");
+                            if (proj.isEmpty()) proj = locName;
+                            String id = optCleanJsonString(projObj, "id");
                             if (proj.isEmpty()) continue;
-                            Project p = new Project(id, proj, projObj.optString("break_hours", ""));
+                            Project p = new Project(id, proj, optCleanJsonString(projObj, "break_hours"), locName);
                             JSONArray boqsArray = projObj.optJSONArray("boq");
                             if (boqsArray == null) {
                                 boqsArray = projObj.optJSONArray("boqs");
@@ -811,9 +826,12 @@ public class LocationVerifyActivity extends AppActivity {
 
         int index = -1;
         if (projectId != null && !projectId.trim().isEmpty()) {
+            String target = projectId.trim();
             for (int i = 0; i < projectList.size(); i++) {
-                if (projectList.get(i).name.trim().equalsIgnoreCase(projectId.trim())
-                        || projectList.get(i).id.trim().equalsIgnoreCase(projectId.trim())) {
+                Project p = projectList.get(i);
+                if (p == null) continue;
+                if ((p.name != null && p.name.trim().equalsIgnoreCase(target))
+                        || (p.id != null && p.id.trim().equalsIgnoreCase(target))) {
                     index = i;
                     break;
                 }
@@ -823,9 +841,12 @@ public class LocationVerifyActivity extends AppActivity {
         if (index == -1) {
             String savedId = new SessionPrefs(this).getProjectId();
             if (savedId != null && !savedId.trim().isEmpty()) {
+                String targetSaved = savedId.trim();
                 for (int i = 0; i < projectList.size(); i++) {
-                    if (projectList.get(i).id.trim().equalsIgnoreCase(savedId.trim())
-                            || projectList.get(i).name.trim().equalsIgnoreCase(savedId.trim())) {
+                    Project p = projectList.get(i);
+                    if (p == null) continue;
+                    if ((p.id != null && p.id.trim().equalsIgnoreCase(targetSaved))
+                            || (p.name != null && p.name.trim().equalsIgnoreCase(targetSaved))) {
                         index = i;
                         break;
                     }
@@ -838,7 +859,7 @@ public class LocationVerifyActivity extends AppActivity {
         }
 
         Project selectedProject = projectList.get(index);
-        if (myProjectSpinner != null && (myProjectSpinner.getText() == null || myProjectSpinner.getText().toString().isEmpty())) {
+        if (myProjectSpinner != null) {
             myProjectSpinner.setText(selectedProject.toString(), false);
         }
         selectedProjectId = selectedProject.id;
@@ -876,6 +897,7 @@ public class LocationVerifyActivity extends AppActivity {
             } catch (Exception e) {
                 e.printStackTrace();
             } finally {
+                mergeLocationNamesIntoProjects(locationData);
                 onAllGeofencesLoaded();
             }
         }, error -> {
@@ -987,14 +1009,17 @@ public class LocationVerifyActivity extends AppActivity {
 
                     for (int i = 0; i < array.length(); i++) {
                         JSONObject obj = array.getJSONObject(i);
-                        String proj = obj.optString("project_code", obj.optString("projname", ""));
+                        String locName = optCleanJsonString(obj, "location_name", "locationname", "loc_name", "site_name");
+                        String proj = optCleanJsonString(obj, "project_code", "projname");
+                        if (proj.isEmpty()) proj = locName;
                         if (proj.isEmpty() || SessionPrefs.isStaleLegacyProject(proj)) continue;
 
-                        String id = obj.optString("id", "");
+                        String id = optCleanJsonString(obj, "id");
                         if (id.isEmpty()) id = String.valueOf(i + 1);
 
-                        String breakHoursVal = obj.optString("break_hours", "0");
-                        Project p = new Project(id, proj, breakHoursVal);
+                        String breakHoursVal = optCleanJsonString(obj, "break_hours");
+                        if (breakHoursVal.isEmpty()) breakHoursVal = "0";
+                        Project p = new Project(id, proj, breakHoursVal, locName);
 
                         JSONArray boqsArray = obj.optJSONArray("boq");
                         if (boqsArray == null) {
@@ -1084,6 +1109,8 @@ public class LocationVerifyActivity extends AppActivity {
         if (myProjectSpinner == null) return;
         if (projectList == null || projectList.isEmpty()) return;
 
+        activeProjectList.clear();
+        activeProjectList.addAll(projectList);
         final List<Project> masterList = new ArrayList<>(projectList);
 
         final ArrayAdapter<Project> adapter = new ArrayAdapter<Project>(
@@ -1486,13 +1513,17 @@ public class LocationVerifyActivity extends AppActivity {
             if (matchedPointName != null && !matchedPointName.trim().isEmpty() && !isNumeric(matchedPointName.trim())) {
                 projectId = matchedPointName.trim();
             }
-            blueprintStatus.setText("VERIFICATION SUCCESSFUL\n" + matchType);
-            blueprintStatus.setTextColor(android.graphics.Color.parseColor("#22C55E"));
+            if (blueprintStatus != null) {
+                blueprintStatus.setText("VERIFICATION SUCCESSFUL\n" + matchType);
+                blueprintStatus.setTextColor(android.graphics.Color.parseColor("#22C55E"));
+            }
             setVerifiedLocationState(matchedPointName);
             
-            tvAccuracyBadge.setVisibility(View.VISIBLE);
-            tvAccuracyBadge.setText("GPS ACCURACY: " + Math.round(accuracy) + "m");
-            tvAccuracyBadge.setTextColor(android.graphics.Color.parseColor("#22C55E"));
+            if (tvAccuracyBadge != null) {
+                tvAccuracyBadge.setVisibility(View.VISIBLE);
+                tvAccuracyBadge.setText("GPS ACCURACY: " + Math.round(accuracy) + "m");
+                tvAccuracyBadge.setTextColor(android.graphics.Color.parseColor("#22C55E"));
+            }
             
             // Setup buttons
             // Generate Secure verification token & Save Session (24h site + 5min punch token)
@@ -1517,7 +1548,9 @@ public class LocationVerifyActivity extends AppActivity {
 
             if (isAutoStartVerify) {
                 if (isPunchAction) {
-                    blueprintStatus.setText("VERIFICATION SUCCESSFUL!\nOpening Photo Submission...");
+                    if (blueprintStatus != null) {
+                        blueprintStatus.setText("VERIFICATION SUCCESSFUL!\nOpening Photo Submission...");
+                    }
                     final Runnable autoRedirectTask = new Runnable() {
                         @Override
                         public void run() {
@@ -1530,8 +1563,7 @@ public class LocationVerifyActivity extends AppActivity {
                                     resIntent.putExtra("location_id", locIdToSave);
                                     resIntent.putExtra("project_name", matchedPointName);
                                     resIntent.putExtra("VERIFICATION_TOKEN", secureToken);
-                                    setResult(RESULT_OK, resIntent);
-                                    finish();
+                                    finishWithVerifiedResult(resIntent);
                                     return;
                                 }
 
@@ -1616,14 +1648,16 @@ public class LocationVerifyActivity extends AppActivity {
                 } else {
                     // Initial Launch Auto Verification: Only lock location session for 24h & redirect to Dashboard
                     // Does NOT force camera / photo submit! Supervisor marks self attendance on Self Attendance page.
-                    blueprintStatus.setText("LOCATION VERIFIED SUCCESSFULLY!\nNavigating to Dashboard...");
+                    if (blueprintStatus != null) {
+                        blueprintStatus.setText("LOCATION VERIFIED SUCCESSFULLY!\nNavigating to Labour Menu...");
+                    }
                     String targetDept = (selectedProjectId != null && !selectedProjectId.isEmpty()) ? selectedProjectId : projectId;
                     String targetName = (matchedPointName != null && !matchedPointName.isEmpty()) ? matchedPointName : projectId;
                     if (targetDept != null && targetName != null && !targetName.isEmpty()) {
                         new SessionPrefs(LocationVerifyActivity.this).saveProject(targetDept, targetName, "");
                     }
 
-                    Intent resultIntent = new Intent();
+                    final Intent resultIntent = new Intent();
                     resultIntent.putExtra("location_id", matchedPointId != null ? matchedPointId : "");
                     resultIntent.putExtra("locationid", matchedPointId != null ? matchedPointId : "");
                     resultIntent.putExtra("loc_id", matchedPointId != null ? matchedPointId : "");
@@ -1644,15 +1678,7 @@ public class LocationVerifyActivity extends AppActivity {
                         @Override
                         public void run() {
                             if (!isFinishing() && !isDestroyed()) {
-                                if (getCallingActivity() != null) {
-                                    finish();
-                                } else {
-                                    Intent intent = new Intent(LocationVerifyActivity.this, DashboardActivity.class);
-                                    intent.putExtra("destination_id", R.id.nav_profile);
-                                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                                    startActivity(intent);
-                                    finish();
-                                }
+                                finishWithVerifiedResult(resultIntent);
                             }
                         }
                     };
@@ -1661,7 +1687,7 @@ public class LocationVerifyActivity extends AppActivity {
                 return;
             }
 
-            Intent resultIntent = new Intent();
+            final Intent resultIntent = new Intent();
             String targetDept = (selectedProjectId != null && !selectedProjectId.isEmpty()) ? selectedProjectId : projectId;
             String targetName = (matchedPointName != null && !matchedPointName.isEmpty()) ? matchedPointName : projectId;
             resultIntent.putExtra("location_id", matchedPointId != null ? matchedPointId : "");
@@ -1681,7 +1707,9 @@ public class LocationVerifyActivity extends AppActivity {
 
             if (isInitialVerify) {
                 setResult(RESULT_OK, resultIntent);
-                blueprintStatus.setText("SUPERVISOR LOCATION VERIFIED!\nSession locked for 24 hours.");
+                if (blueprintStatus != null) {
+                    blueprintStatus.setText("SUPERVISOR LOCATION VERIFIED!\nSession locked for 24 hours.");
+                }
                 if (btnBlueprintProceed != null) {
                     btnBlueprintProceed.setText("PROCEED");
                 }
@@ -1689,17 +1717,19 @@ public class LocationVerifyActivity extends AppActivity {
                     @Override
                     public void run() {
                         if (!isFinishing() && !isDestroyed()) {
-                            finish();
+                            finishWithVerifiedResult(resultIntent);
                         }
                     }
                 };
                 final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
                 handler.postDelayed(finishTask, 1000);
 
-                btnBlueprintProceed.setOnClickListener(v -> {
-                    handler.removeCallbacks(finishTask);
-                    finishTask.run();
-                });
+                if (btnBlueprintProceed != null) {
+                    btnBlueprintProceed.setOnClickListener(v -> {
+                        handler.removeCallbacks(finishTask);
+                        finishTask.run();
+                    });
+                }
                 return;
             }
                 
@@ -1715,8 +1745,7 @@ public class LocationVerifyActivity extends AppActivity {
                             resIntent.putExtra("location_id", locIdToSave);
                             resIntent.putExtra("project_name", matchedPointName);
                             resIntent.putExtra("VERIFICATION_TOKEN", secureToken);
-                            setResult(RESULT_OK, resIntent);
-                            finish();
+                            finishWithVerifiedResult(resIntent);
                             return;
                         }
 
@@ -1775,10 +1804,12 @@ public class LocationVerifyActivity extends AppActivity {
             final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
             handler.postDelayed(redirectTask, 1500);
             
-            btnBlueprintProceed.setOnClickListener(v -> {
-                handler.removeCallbacks(redirectTask);
-                redirectTask.run();
-            });
+            if (btnBlueprintProceed != null) {
+                btnBlueprintProceed.setOnClickListener(v -> {
+                    handler.removeCallbacks(redirectTask);
+                    redirectTask.run();
+                });
+            }
         }
     }
 
@@ -2533,7 +2564,7 @@ public class LocationVerifyActivity extends AppActivity {
                                     liveLat, liveLon, liveAccuracy,
                                     coords[0], coords[1], coords[2], coords[3]);
 
-                    String locName = loc.optString("projname", loc.optString("locationname", loc.optString("location_name", loc.optString("name", ""))));
+                    String locName = optCleanJsonString(loc, "location_name", "locationname", "projname", "project_code", "name");
 
                     if (eval.distanceToCenter < minDistanceToClosestSite) {
                         minDistanceToClosestSite = eval.distanceToCenter;
@@ -2545,20 +2576,24 @@ public class LocationVerifyActivity extends AppActivity {
                     if (eval.matched) {
                         verified = true;
                         matchedSiteCoords = coords;
-                        matchedPointId = loc.optString("id", tempId);
+                        matchedPointId = optCleanJsonString(loc, "id");
                         if (matchedPointId.isEmpty()) {
                             matchedPointId = tempId;
                         }
                         matchedPointName = locName;
                         if (matchedPointName.isEmpty()) {
-                            matchedPointName = loc.optString("locationname", projectId != null ? projectId : "");
+                            matchedPointName = optCleanJsonString(loc, "locationname", "location_name", "projname", "project_code");
+                        }
+                        if (matchedPointName.isEmpty() && projectId != null) {
+                            matchedPointName = projectId;
                         }
                         selectedProjectId = matchedPointId;
-                        projectId = matchedPointName;
+                        String rawCode = optCleanJsonString(loc, "project_code", "projname");
+                        projectId = !rawCode.isEmpty() ? rawCode : matchedPointName;
                         if (myProjectSpinner != null) {
                             myProjectSpinner.setText(matchedPointName, false);
                         }
-                        new SessionPrefs(this).saveProject(selectedProjectId, matchedPointName, loc.optString("break_hours", ""));
+                        new SessionPrefs(this).saveProject(selectedProjectId, projectId, optCleanJsonString(loc, "break_hours"));
                         matchType = eval.isBoxMatch ? "Authorized site matched: " + matchedPointName
                                 : "Site matched: " + matchedPointName + " (" + Math.round(eval.distanceToCenter) + "m from center).";
                         Log.d("GPS", "Matched Site for ID " + tempId + " (" + matchedPointName + "): dist=" + eval.distanceToCenter + "m");
@@ -2798,6 +2833,78 @@ public class LocationVerifyActivity extends AppActivity {
         }
     }
 
+    private static String optCleanJsonString(JSONObject obj, String... keys) {
+        if (obj == null || keys == null) return "";
+        for (String key : keys) {
+            if (key == null || obj.isNull(key)) continue;
+            String v = obj.optString(key, "").trim();
+            if (!v.isEmpty() && !"null".equalsIgnoreCase(v)) {
+                return v;
+            }
+        }
+        return "";
+    }
+
+    /**
+     * Enriches dropdown projects with location_name returned by get_locations.php
+     * and adds any active location entries (such as sites with null project_code).
+     */
+    private void mergeLocationNamesIntoProjects(List<JSONObject> locs) {
+        if (locs == null || locs.isEmpty()) return;
+        runOnUiThread(() -> {
+            List<Project> baseList = new ArrayList<>(activeProjectList);
+            boolean changed = false;
+
+            for (JSONObject loc : locs) {
+                if (loc == null) continue;
+                String lId = optCleanJsonString(loc, "id", "projectid");
+                String lCode = optCleanJsonString(loc, "project_code", "projname");
+                String lName = optCleanJsonString(loc, "location_name", "locationname", "loc_name", "site_name");
+                String bh = optCleanJsonString(loc, "break_hours");
+                if (lName.isEmpty() && lCode.isEmpty()) continue;
+
+                Project matched = null;
+                for (Project p : baseList) {
+                    if (p == null) continue;
+                    boolean sameId = !lId.isEmpty() && lId.equalsIgnoreCase(p.id);
+                    boolean sameCode = !lCode.isEmpty() && lCode.equalsIgnoreCase(p.name);
+                    if (sameId || sameCode) {
+                        matched = p;
+                        break;
+                    }
+                }
+
+                if (matched != null) {
+                    if (!lName.isEmpty() && !lName.equals(matched.locationName)) {
+                        matched.locationName = lName;
+                        changed = true;
+                    }
+                } else {
+                    String projTitle = !lCode.isEmpty() ? lCode : lName;
+                    if (!SessionPrefs.isStaleLegacyProject(projTitle)) {
+                        baseList.add(new Project(lId, projTitle, bh, lName));
+                        changed = true;
+                    }
+                }
+            }
+
+            if (changed && !baseList.isEmpty()) {
+                new SessionPrefs(this).saveProjectListCache(baseList);
+                bindProjectDropdown(baseList);
+                if (myProjectSpinner != null) {
+                    for (Project p : baseList) {
+                        if (p == null) continue;
+                        if ((selectedProjectId != null && !selectedProjectId.isEmpty() && selectedProjectId.equalsIgnoreCase(p.id))
+                                || (projectId != null && !projectId.isEmpty() && projectId.equalsIgnoreCase(p.name))) {
+                            myProjectSpinner.setText(p.toString(), false);
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     private double[] extractSiteCoordinates(JSONObject siteObj) {
         if (siteObj == null) return null;
         double dbLat = siteObj.optDouble("latitude", 0.0);
@@ -2864,7 +2971,9 @@ public class LocationVerifyActivity extends AppActivity {
 
     @Override
     protected void onDestroy() {
-        isVerificationActive = false;
+        if (!dismissingDuplicate) {
+            isVerificationActive = false;
+        }
         cancelCountDown();
         stopGpsPreWarm(); // always release pre-warm on exit
         stopLocationPulseAnimation();

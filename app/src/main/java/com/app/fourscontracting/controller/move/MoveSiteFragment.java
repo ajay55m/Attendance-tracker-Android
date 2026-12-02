@@ -401,17 +401,8 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
         String pId = !TextUtils.isEmpty(projId) ? projId : session.getProjectId();
         String pName = getResolvedSiteName();
         String boq = session.getBoqName();
-        String projectCode = !TextUtils.isEmpty(boq) ? boq : pName;
-        if (projectCode != null && projectCode.contains(" - ")) {
-            projectCode = projectCode.split(" - ")[0].trim();
-        }
-        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
-            if (pId != null && !pId.isEmpty() && !com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pId) && !"Verified Site".equalsIgnoreCase(pId)) {
-                projectCode = pId.trim();
-            } else {
-                projectCode = "RST";
-            }
-        }
+        String projectCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
+                !TextUtils.isEmpty(boq) ? boq : pName, pId);
 
         Intent intent = new Intent(requireContext(), LocationActivity.class);
         intent.putExtra("empid", employee.id);

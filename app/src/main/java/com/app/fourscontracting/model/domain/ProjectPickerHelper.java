@@ -43,6 +43,11 @@ public final class ProjectPickerHelper {
                 return task;
             }
             String title = getDisplayTitle();
+            if (project.locationName != null && !project.locationName.isEmpty()
+                    && project.name != null && !project.name.isEmpty()
+                    && !project.name.equalsIgnoreCase(title)) {
+                return project.name;
+            }
             if (project.name != null && !project.name.isEmpty() && !project.name.equalsIgnoreCase(title)) {
                 return "Site: " + project.name;
             }
@@ -121,9 +126,10 @@ public final class ProjectPickerHelper {
             if (entry == null || entry.project == null) continue;
             String title = entry.getDisplayTitle().toLowerCase(Locale.US);
             String name = entry.project.name != null ? entry.project.name.toLowerCase(Locale.US) : "";
+            String locName = entry.project.locationName != null ? entry.project.locationName.toLowerCase(Locale.US) : "";
             String id = entry.project.id != null ? entry.project.id.toLowerCase(Locale.US) : "";
             String task = entry.project.getPrimaryTaskName().toLowerCase(Locale.US);
-            if (title.contains(q) || name.contains(q) || id.contains(q) || task.contains(q)) {
+            if (title.contains(q) || name.contains(q) || locName.contains(q) || id.contains(q) || task.contains(q)) {
                 out.add(entry);
             }
         }
@@ -152,10 +158,11 @@ public final class ProjectPickerHelper {
         String pId = project.id != null ? project.id.trim() : "";
         String pName = project.name != null ? project.name.trim() : "";
         String pBoq = project.getPrimaryBoqName() != null ? project.getPrimaryBoqName().trim() : "";
+        String pLocName = project.locationName != null ? project.locationName.trim() : "";
 
         for (JSONObject loc : locationData) {
             if (loc == null) continue;
-            if (!matchesProject(loc, pId, pName, pBoq)) continue;
+            if (!matchesProject(loc, pId, pName, pBoq, pLocName)) continue;
 
             double lat = loc.optDouble("latitude", 0.0);
             double lon = loc.optDouble("longitude", 0.0);
@@ -176,16 +183,26 @@ public final class ProjectPickerHelper {
         return minDist;
     }
 
-    private static boolean matchesProject(JSONObject loc, String pId, String pName, String pBoq) {
-        String locId = loc.optString("id", "").trim();
-        String projId = loc.optString("projectid", "").trim();
-        String locCode = loc.optString("project_code", "").trim();
-        String locProjName = loc.optString("projname", "").trim();
+    private static String optClean(JSONObject obj, String key) {
+        if (obj == null || obj.isNull(key)) return "";
+        String v = obj.optString(key, "").trim();
+        return "null".equalsIgnoreCase(v) ? "" : v;
+    }
+
+    private static boolean matchesProject(JSONObject loc, String pId, String pName, String pBoq, String pLocName) {
+        String locId = optClean(loc, "id");
+        String projId = optClean(loc, "projectid");
+        String locCode = optClean(loc, "project_code");
+        String locProjName = optClean(loc, "projname");
+        String locSiteName = optClean(loc, "location_name");
 
         if (!pId.isEmpty() && (pId.equalsIgnoreCase(locId) || pId.equalsIgnoreCase(projId))) {
             return true;
         }
         if (!pName.isEmpty() && (pName.equalsIgnoreCase(locCode) || pName.equalsIgnoreCase(locProjName))) {
+            return true;
+        }
+        if (!pLocName.isEmpty() && pLocName.equalsIgnoreCase(locSiteName)) {
             return true;
         }
         return !pBoq.isEmpty() && (pBoq.equalsIgnoreCase(locCode) || pBoq.equalsIgnoreCase(locProjName));

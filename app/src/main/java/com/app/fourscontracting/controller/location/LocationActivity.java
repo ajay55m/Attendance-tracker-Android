@@ -642,8 +642,8 @@ public class LocationActivity extends AppActivity {
         }
 
         String resolvedCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(selectedProjectId, projname);
-        if (resolvedCode == null || resolvedCode.isEmpty() || "Verified Site".equalsIgnoreCase(resolvedCode)) {
-            resolvedCode = "RST";
+        if (resolvedCode == null) {
+            resolvedCode = "";
         }
 
         com.app.fourscontracting.model.domain.AttendancePayload payload = pendingPayload != null

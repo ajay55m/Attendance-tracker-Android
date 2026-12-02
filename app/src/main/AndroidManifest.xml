@@ -40,7 +40,7 @@
             android:windowSoftInputMode="adjustResize" />
 <activity
             android:name=".controller.location.LocationVerifyActivity"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.MaterialComponents.Light.NoActionBar"
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />

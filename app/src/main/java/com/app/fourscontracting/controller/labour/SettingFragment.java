@@ -666,19 +666,10 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
 
         String freshToken = session.issueFreshVerificationToken();
         String targetLocId = session.getLocationId();
-        String pName = getResolvedSiteName();
-        String boqName = session.getBoqName();
-        if (!TextUtils.isEmpty(boqName)) {
-            pName = boqName;
-        } else if (pName != null && pName.contains(" - ")) {
-            pName = pName.split(" - ")[0].trim();
-        }
-        if (pName == null || pName.isEmpty() || "Verified Site".equalsIgnoreCase(pName)
-                || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pName)) {
-            pName = "RST";
-        }
-        if (targetLocId == null || targetLocId.isEmpty() || "0".equals(targetLocId)) {
-            targetLocId = "12";
+        String pName = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
+                session.getBoqName(), getResolvedSiteName());
+        if (targetLocId == null || "0".equals(targetLocId.trim())) {
+            targetLocId = "";
         }
 
         int effUid = 0;
@@ -692,7 +683,6 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         int effDept = 0;
         try { effDept = Integer.parseInt(selectedDeptId); } catch (Exception ignored) {}
         if (effDept <= 0) effDept = new com.app.fourscontracting.model.session.SessionManager(requireContext()).getDeptId();
-        if (effDept <= 0) effDept = 5;
 
         Intent intent = new Intent(requireContext(), LocationActivity.class);
         intent.putExtra("empid", item.getId());
@@ -738,7 +728,7 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
             }
             if (session.isLocationSessionValid()) {
                 String pName = session.getProjectName();
-                if (pName != null && !pName.isEmpty())
+                if (tvLocation != null && pName != null && !pName.isEmpty())
                     tvLocation.setText(pName);
                 loadDepartments();
             } else {

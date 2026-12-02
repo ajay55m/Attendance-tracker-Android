@@ -195,6 +195,7 @@ public final class SessionPrefs {
                 o.put("id", p.id != null ? p.id : "");
                 o.put("name", p.name != null ? p.name : "");
                 o.put("break_hours", p.breakHours != null ? p.breakHours : "");
+                o.put("location_name", p.locationName != null ? p.locationName : "");
                 o.put("boq_count", p.boqCount);
                 if (p.boqs != null && !p.boqs.isEmpty()) {
                     org.json.JSONArray bArr = new org.json.JSONArray();
@@ -253,7 +254,11 @@ public final class SessionPrefs {
                     if (isStaleLegacyProject(name)) hadStale = true;
                     continue;
                 }
-                Project p = new Project(o.optString("id", ""), name, o.optString("break_hours", ""));
+                Project p = new Project(
+                        o.optString("id", ""),
+                        name,
+                        o.optString("break_hours", ""),
+                        o.optString("location_name", ""));
                 p.boqCount = o.optInt("boq_count", 0);
                 org.json.JSONArray bArr = o.optJSONArray("boqs");
                 if (bArr != null) {

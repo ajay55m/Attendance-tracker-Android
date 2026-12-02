@@ -101,7 +101,7 @@ public class MainActivity extends AppActivity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        if (isNetworkAvailable()) {
+                        if (noInternetBar != null && isNetworkAvailable()) {
                             noInternetBar.setVisibility(View.GONE);
                         }
                     }
@@ -115,7 +115,7 @@ public class MainActivity extends AppActivity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        if (!isNetworkAvailable()) {
+                        if (noInternetBar != null && !isNetworkAvailable()) {
                             noInternetBar.setVisibility(View.VISIBLE);
                         }
                     }
@@ -128,7 +128,7 @@ public class MainActivity extends AppActivity {
             btnRetry.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    if (isNetworkAvailable()) {
+                    if (noInternetBar != null && isNetworkAvailable()) {
                         noInternetBar.setVisibility(View.GONE);
                     }
                 }
@@ -412,10 +412,14 @@ public class MainActivity extends AppActivity {
     protected void onResume() {
         super.onResume();
         if (connectivityManager != null && networkCallback != null) {
-            NetworkRequest networkRequest = new NetworkRequest.Builder()
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .build();
-            connectivityManager.registerNetworkCallback(networkRequest, networkCallback);
+            try {
+                NetworkRequest networkRequest = new NetworkRequest.Builder()
+                        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        .build();
+                connectivityManager.registerNetworkCallback(networkRequest, networkCallback);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
         }
     }
 
@@ -423,7 +427,10 @@ public class MainActivity extends AppActivity {
     protected void onPause() {
         super.onPause();
         if (connectivityManager != null && networkCallback != null) {
-            connectivityManager.unregisterNetworkCallback(networkCallback);
+            try {
+                connectivityManager.unregisterNetworkCallback(networkCallback);
+            } catch (Exception ignored) {
+            }
         }
     }
 
