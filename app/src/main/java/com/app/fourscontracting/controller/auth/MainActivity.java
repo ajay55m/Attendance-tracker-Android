@@ -254,13 +254,16 @@ public class MainActivity extends AppActivity {
                         Toast.makeText(MainActivity.this, errMsg, Toast.LENGTH_SHORT).show();
                     } else {
                         LoginResponse res = LoginResponse.fromJson(response);
-                        new SessionManager(MainActivity.this).saveLogin(res);
                         int effDeptId = res.getDeptId();
-                        if (effDeptId <= 0) effDeptId = 5;
                         int effEmpId = res.getEmpId();
                         String effEmpIdStr = effEmpId > 0 ? String.valueOf(effEmpId) : (res.staffid != null ? res.staffid : "");
-                        if (effEmpIdStr.isEmpty() || "0".equals(effEmpIdStr)) effEmpIdStr = "31";
-                        String effLocId = res.work_location_id != null && !res.work_location_id.isEmpty() && !"0".equals(res.work_location_id) ? res.work_location_id : "12";
+                        if ("0".equals(effEmpIdStr)) effEmpIdStr = "";
+                        if (effEmpIdStr.isEmpty() && (res.uid == null || res.uid.isEmpty())) {
+                            Toast.makeText(MainActivity.this, "Login data incomplete (no employee id). Contact admin.", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        new SessionManager(MainActivity.this).saveLogin(res);
+                        String effLocId = res.work_location_id != null && !res.work_location_id.isEmpty() && !"0".equals(res.work_location_id) ? res.work_location_id : "";
 
                         getSharedPreferences("app", MODE_PRIVATE).edit()
                             .putString("uid", res.uid != null ? res.uid : "")

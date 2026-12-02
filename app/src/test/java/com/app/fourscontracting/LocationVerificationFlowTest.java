@@ -502,4 +502,32 @@ public class LocationVerificationFlowTest {
         payload.isMock = false;
         assertEquals("0", payload.toFormParams().get("is_mock"));
     }
+
+    @Test
+    public void testAttendancePayload_validateAndJsonRoundTrip() throws Exception {
+        com.app.fourscontracting.model.domain.AttendancePayload empty =
+                new com.app.fourscontracting.model.domain.AttendancePayload();
+        assertNotNull("Blank employee ID must fail validation", empty.validate());
+
+        empty.empid = "31";
+        assertNotNull("Missing locationId must fail validation", empty.validate());
+
+        empty.locationId = "16";
+        assertNotNull("Missing deptId must fail validation", empty.validate());
+
+        empty.deptId = 5;
+        assertNull("Complete payload must pass validation", empty.validate());
+
+        empty.isMock = true;
+        empty.mobileSessionId = "APP-31-12345";
+        org.json.JSONObject json = empty.toJson();
+        com.app.fourscontracting.model.domain.AttendancePayload restored =
+                com.app.fourscontracting.model.domain.AttendancePayload.fromJson(json);
+
+        assertEquals(5, restored.deptId);
+        assertTrue(restored.isMock);
+        assertEquals("APP-31-12345", restored.mobileSessionId);
+        assertEquals("16", restored.locationId);
+        assertEquals("31", restored.empid);
+    }
 }

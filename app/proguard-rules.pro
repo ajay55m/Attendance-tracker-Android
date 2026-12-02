@@ -41,7 +41,7 @@
 -dontwarn com.google.firebase.crashlytics.**
 
 # Keep data/entity models and annotations for JSON reflection and API parsing
--keepattributes Signature,*Annotation*
+-keepattributes Signature,*Annotation*,EnclosingMethod,InnerClasses
 -keep class com.app.fourscontracting.model.entity.** { *; }
 -keepclassmembers class com.app.fourscontracting.model.entity.** { *; }
 -keep class com.app.fourscontracting.model.domain.** { *; }

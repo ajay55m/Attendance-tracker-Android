@@ -14,6 +14,9 @@ public final class Constants {
     public static final String BYPASS_COOKIE = "humans_21909=1";
     public static final String USER_AGENT = "PostmanRuntime/7.39.0";
 
+    /** When true, punches without a location id / department id are rejected instead of guessed. */
+    public static final boolean STRICT_ID_VALIDATION = true;
+
     public static final String PREF_NAME = "app";
     public static final String KEY_UID = "uid";
     public static final String KEY_EMPID = "empid";

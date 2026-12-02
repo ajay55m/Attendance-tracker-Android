@@ -640,9 +640,6 @@ public class LocationActivity extends AppActivity {
         if (effDeptId <= 0) {
             effDeptId = userLocalStore != null ? userLocalStore.getDeptId() : 0;
         }
-        if (effDeptId <= 0) {
-            effDeptId = 5;
-        }
 
         String resolvedCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(selectedProjectId, projname);
         if (resolvedCode == null || resolvedCode.isEmpty() || "Verified Site".equalsIgnoreCase(resolvedCode)) {
@@ -673,9 +670,6 @@ public class LocationActivity extends AppActivity {
         if (locId.isEmpty() || "0".equals(locId)) {
             int sessLoc = new SessionManager(this).getLocationId();
             if (sessLoc > 0) locId = String.valueOf(sessLoc);
-        }
-        if (locId.isEmpty() || "0".equals(locId)) {
-            locId = "12";
         }
         payload.locationId = locId;
         if (payload.mobileSessionId == null || payload.mobileSessionId.isEmpty()) {

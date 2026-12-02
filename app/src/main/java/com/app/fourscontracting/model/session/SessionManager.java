@@ -61,7 +61,7 @@ public class SessionManager {
     }
 
     public int getEmpId() {
-        if (pref == null) return 31;
+        if (pref == null) return 0;
         String emp = pref.getString("empid", "");
         if (emp.isEmpty() || "0".equals(emp)) {
             emp = pref.getString("staffid", "");
@@ -71,9 +71,9 @@ public class SessionManager {
         }
         try {
             int val = Integer.parseInt(emp);
-            return val > 0 ? val : 31;
+            return val > 0 ? val : 0;
         } catch (Exception e) {
-            return 31;
+            return 0;
         }
     }
 
@@ -91,7 +91,7 @@ public class SessionManager {
     }
 
     public int getLocationId() {
-        if (pref == null) return 12;
+        if (pref == null) return 0;
         int loc = 0;
         try {
             loc = Integer.parseInt(pref.getString("location_id", "0"));
@@ -105,14 +105,11 @@ public class SessionManager {
                 loc = Integer.parseInt(sp.getLocationId());
             } catch (Exception ignored) {}
         }
-        if (loc <= 0) {
-            loc = 12;
-        }
-        return loc;
+        return Math.max(loc, 0);
     }
 
     public int getDeptId() {
-        if (pref == null) return 5;
+        if (pref == null) return 0;
         int d = pref.getInt("dept_id", 0);
         if (d <= 0) {
             String s = pref.getString("dept_id_str", "");
@@ -125,10 +122,7 @@ public class SessionManager {
         if (d <= 0 && context != null) {
             d = new UserLocalStore(context).getDeptId();
         }
-        if (d <= 0) {
-            d = 5;
-        }
-        return d;
+        return Math.max(d, 0);
     }
 
     public String getUsername() {

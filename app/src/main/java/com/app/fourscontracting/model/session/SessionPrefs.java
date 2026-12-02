@@ -147,7 +147,7 @@ public final class SessionPrefs {
                 ? locationId.trim()
                 : getProjectId();
         if (TextUtils.isEmpty(validId)) {
-            validId = "1";
+            validId = "";
         }
         prefs.edit()
                 .putString(KEY_TOKEN, secureToken != null ? secureToken : "")
