@@ -177,6 +177,7 @@ public class LocationVerifyActivity extends AppActivity {
     private TextView tvSelectedLocation;
     private View containerSuccess, containerFailure;
     private Button btnBlueprintProceed, btnBlueprintRetry, btnBlueprintLeave, btnBlueprintReselect, btnBlueprintViewMap;
+    private double[] matchedSiteCoords = null;
     private double failureMapLat = Double.NaN;
     private double failureMapLon = Double.NaN;
     private String failureMapLabel = "";
@@ -1526,6 +1527,10 @@ public class LocationVerifyActivity extends AppActivity {
                     : "1"));
             SessionPrefs prefs = new SessionPrefs(this);
             prefs.saveVerifiedLocation(locIdToSave, matchedPointName, secureToken);
+            if (matchedSiteCoords != null) {
+                prefs.saveVerifiedSiteBoundary(matchedSiteCoords[0], matchedSiteCoords[1],
+                        matchedSiteCoords[2], matchedSiteCoords[3]);
+            }
             prefs.saveLastKnownGps(liveLat, liveLon, accuracy, System.currentTimeMillis());
 
             boolean isPunchAction = (pendingAction != null && !pendingAction.trim().isEmpty())
@@ -2506,8 +2511,8 @@ public class LocationVerifyActivity extends AppActivity {
             double liveLat = location.getLatitude();
             double liveLon = location.getLongitude();
             float liveAccuracy = location.getAccuracy();
-            Log.d("GPS_FIX", "Fetched Lat: " + liveLat + " Lng: " + liveLon + " Accuracy: " + liveAccuracy);
 
+            matchedSiteCoords = null;
             failureMapLat = Double.NaN;
             failureMapLon = Double.NaN;
             failureMapLabel = "";
@@ -2560,6 +2565,7 @@ public class LocationVerifyActivity extends AppActivity {
 
                     if (eval.matched) {
                         verified = true;
+                        matchedSiteCoords = coords;
                         matchedPointId = loc.optString("id", tempId);
                         if (matchedPointId.isEmpty()) {
                             matchedPointId = tempId;

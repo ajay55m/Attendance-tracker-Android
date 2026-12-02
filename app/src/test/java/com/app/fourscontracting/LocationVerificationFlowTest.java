@@ -477,5 +477,29 @@ public class LocationVerificationFlowTest {
         assertTrue(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("v2.0.1", "2.0"));
         assertFalse(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("1.3", "1.10"));
         assertFalse(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("1.3", "1.3"));
+        assertFalse("HTML error response must be ignored",
+                com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("<html>502 Bad Gateway</html>", "1.3"));
+        assertFalse("Blank or garbage version string must be ignored",
+                com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("error", "1.3"));
+        assertFalse(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion(null, "1.3"));
+    }
+
+    @Test
+    public void testAttendancePayload_preservesUuidAndMockFlag() {
+        com.app.fourscontracting.model.domain.AttendancePayload payload =
+                new com.app.fourscontracting.model.domain.AttendancePayload();
+        String firstUuid = payload.clientRequestId;
+        assertNotNull(firstUuid);
+        assertFalse(firstUuid.isEmpty());
+
+        payload.uid = "141";
+        payload.empid = "31";
+        payload.isMock = true;
+        java.util.Map<String, String> params = payload.toFormParams();
+        assertEquals(firstUuid, params.get("client_request_id"));
+        assertEquals("1", params.get("is_mock"));
+
+        payload.isMock = false;
+        assertEquals("0", payload.toFormParams().get("is_mock"));
     }
 }
