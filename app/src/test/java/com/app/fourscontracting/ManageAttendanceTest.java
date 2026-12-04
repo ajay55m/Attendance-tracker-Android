@@ -661,4 +661,123 @@ public class ManageAttendanceTest {
         assertTrue(AttendanceRecordModel.isDateBeforeToday("01-01-2020"));
         assertFalse(AttendanceRecordModel.isDateBeforeToday("2099-12-31"));
     }
+
+    @Test
+    public void testManageAttendance_hidesOtherLocationCheckIns() {
+        java.util.Set<String> rstAliases = new java.util.HashSet<>(java.util.Arrays.asList("12", "rst"));
+        com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope rstScope =
+                new com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope(true, "12", "RST", rstAliases);
+
+        AttendanceRecordModel dfWorker1 = new AttendanceRecordModel(
+                "2001", "141", "12", "MOHAN RAMALINGAM (E12)", "DF",
+                "08:52 AM", "", 1.0, true, false, "", ""
+        );
+        AttendanceRecordModel dfWorker2 = new AttendanceRecordModel(
+                "2002", "141", "6", "MRS. ASWATHI CHELLAKAVI MANI (E6)", "DF",
+                "08:50 AM", "", 1.0, true, false, "", ""
+        );
+        AttendanceRecordModel rstWorker = new AttendanceRecordModel(
+                "2003", "141", "62", "Abdul Martin (E62)", "RST",
+                "08:09 AM", "08:40 AM", 1.0, true, true, "", ""
+        );
+
+        assertFalse("DF worker E12 must be hidden when verified at RST",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
+                        rstScope, dfWorker1.getLocationId(), dfWorker1.getLocationName(), dfWorker1.getProjName()));
+        assertFalse("DF worker E6 must be hidden when verified at RST",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
+                        rstScope, dfWorker2.getLocationId(), dfWorker2.getLocationName(), dfWorker2.getProjName()));
+        assertTrue("RST worker E62 must be visible when verified at RST",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
+                        rstScope, rstWorker.getLocationId(), rstWorker.getLocationName(), rstWorker.getProjName()));
+
+        // Alias matching with Shaab National Parking vs Shaab Car Parking (must NOT false-match)
+        java.util.Set<String> shaabNationalAliases = new java.util.HashSet<>(
+                java.util.Arrays.asList("1", "shaab national parking", "fsco/bcc/26/543"));
+        com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope shaabScope =
+                new com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope(
+                        true, "1", "Shaab National Parking", shaabNationalAliases);
+
+        assertTrue("Project code alias of verified site must be allowed",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
+                        shaabScope, "", "", "FSCO/BCC/26/543"));
+        assertFalse("Different site Shaab Car Parking must be hidden",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
+                        shaabScope, "11", "Shaab Car Parking", "FSCO/ECP/26/559"));
+
+        // Unverified session hides all records
+        com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope unverifiedScope =
+                new com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope(
+                        false, "", "", java.util.Collections.emptySet());
+        assertFalse(com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
+                unverifiedScope, "12", "RST", "RST"));
+    }
+
+    @Test
+    public void testLabourTimeIn_hidesOtherSiteCheckedInEmployees() throws Exception {
+        java.util.Set<String> rstAliases = new java.util.HashSet<>(java.util.Arrays.asList("12", "rst"));
+        com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope rstScope =
+                new com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope(true, "12", "RST", rstAliases);
+
+        // 1. Explicit LOCKED_OTHER / IN_OTHER status
+        JSONObject lockedOther = new JSONObject();
+        lockedOther.put("id", "12");
+        lockedOther.put("name", "MOHAN RAMALINGAM");
+        lockedOther.put("status_code", "IN_OTHER");
+        lockedOther.put("display_text", "Checked in at DF");
+        lockedOther.put("site_name", "DF");
+        lockedOther.put("can_in", false);
+        assertTrue(com.app.fourscontracting.model.domain.SiteAccessGuard.isCheckedInAtOtherSite(
+                rstScope, new com.app.fourscontracting.model.entity.LabourEmployeeModel(lockedOther)));
+
+        // 2. Even if can_in=true, checked-in location_id != current site hides worker
+        JSONObject wrongLocId = new JSONObject();
+        wrongLocId.put("id", "6");
+        wrongLocId.put("name", "MRS. ASWATHI");
+        wrongLocId.put("status_code", "IN");
+        wrongLocId.put("site_name", "DF");
+        wrongLocId.put("location_id", "16");
+        wrongLocId.put("can_in", true);
+        wrongLocId.put("has_in", true);
+        assertTrue(com.app.fourscontracting.model.domain.SiteAccessGuard.isCheckedInAtOtherSite(
+                rstScope, new com.app.fourscontracting.model.entity.LabourEmployeeModel(wrongLocId)));
+
+        // 3. Genuinely unmarked worker with default home site_name remains available for Time In
+        JSONObject unmarked = new JSONObject();
+        unmarked.put("id", "99");
+        unmarked.put("name", "Available Worker");
+        unmarked.put("status_code", "NOT_MARKED");
+        unmarked.put("display_text", "Not Marked");
+        unmarked.put("site_name", "Main Site");
+        unmarked.put("can_in", true);
+        unmarked.put("can_out", false);
+        assertFalse(com.app.fourscontracting.model.domain.SiteAccessGuard.isCheckedInAtOtherSite(
+                rstScope, new com.app.fourscontracting.model.entity.LabourEmployeeModel(unmarked)));
+
+        // 4. Cross-referencing today's ManageAttendance feed hides E12 (checked in at DF) from RST Time In
+        String todayKey = com.app.fourscontracting.model.domain.SiteAccessGuard.getTodayDateKey();
+        AttendanceRecordModel dfActive = new AttendanceRecordModel(
+                "2001", "141", "12", "MOHAN RAMALINGAM (E12)", "DF",
+                "08:52 AM", "", 1.0, true, false, "", "", 1, todayKey
+        );
+        dfActive.setEmpNo("E12");
+        AttendanceRecordModel rstCompleted = new AttendanceRecordModel(
+                "2003", "141", "62", "Abdul Martin (E62)", "RST",
+                "08:09 AM", "08:40 AM", 1.0, true, true, "", "", 1, todayKey
+        );
+        java.util.List<AttendanceRecordModel> todayRecords = java.util.Arrays.asList(dfActive, rstCompleted);
+
+        assertTrue("Worker 12 checked in at DF today must be hidden from RST Time In",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isWorkerCheckedInAtOtherSite(
+                        rstScope, "12", "141", todayRecords));
+        assertTrue("Worker E12 matched by empNo at DF today must be hidden from RST Time In",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isWorkerCheckedInAtOtherSite(
+                        rstScope, "E12", "141", todayRecords));
+        assertFalse("Worker 62 at same verified site RST is not treated as other-site",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isWorkerCheckedInAtOtherSite(
+                        rstScope, "62", "141", todayRecords));
+        assertFalse("Unchecked worker 99 is allowed for Time In",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isWorkerCheckedInAtOtherSite(
+                        rstScope, "99", "141", todayRecords));
+    }
 }

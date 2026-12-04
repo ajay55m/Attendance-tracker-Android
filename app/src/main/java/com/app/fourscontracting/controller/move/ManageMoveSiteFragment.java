@@ -34,6 +34,7 @@ import com.app.fourscontracting.model.entity.AllocatedProjectModel;
 import com.app.fourscontracting.model.entity.AttendanceRecordModel;
 import com.app.fourscontracting.view.helper.ImageLoaderHelper;
 import com.app.fourscontracting.model.api.ManageAttendanceApi;
+import com.app.fourscontracting.model.domain.SiteAccessGuard;
 import com.app.fourscontracting.view.adapter.MoveFeedAdapter;
 import com.app.fourscontracting.model.entity.MoveRecordModel;
 
@@ -73,6 +74,8 @@ public class ManageMoveSiteFragment extends Fragment
     private boolean projectSpinnerInitialized = false;
     private boolean isInitializingDateSpinners = true;
     private boolean isUpdatingProjects = false;
+    private int lastServerProjectCount = -1;
+    private String lastVerifiedScopeKey = "";
 
     private final List<AllocatedProjectModel> allocatedProjects = new ArrayList<>();
     private final List<MoveRecordModel> currentMoveList = new ArrayList<>();
@@ -268,6 +271,8 @@ public class ManageMoveSiteFragment extends Fragment
     private List<MoveRecordModel> filterRecordsBySelectedProject(List<MoveRecordModel> inputRecords) {
         if (inputRecords == null) return new ArrayList<>();
 
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(getContext());
+
         String targetName = "";
         if (!"all".equalsIgnoreCase(selectedProjectId) && !TextUtils.isEmpty(selectedProjectId)) {
             for (AllocatedProjectModel p : allocatedProjects) {
@@ -286,6 +291,11 @@ public class ManageMoveSiteFragment extends Fragment
             if (record == null) continue;
 
             if (isSupervisorSelfMoveRecord(record)) continue;
+
+            if (!SiteAccessGuard.isRecordAtVerifiedSite(
+                    scope, record.getLocationId(), record.getLocationName(), record.getProjName())) {
+                continue;
+            }
 
             if ("all".equalsIgnoreCase(selectedProjectId) || TextUtils.isEmpty(selectedProjectId)) {
                 filtered.add(record);
@@ -335,7 +345,14 @@ public class ManageMoveSiteFragment extends Fragment
                 if (progressBar != null) progressBar.setVisibility(View.GONE);
                 if (swipeRefreshLayout != null) swipeRefreshLayout.setRefreshing(false);
 
-                if (!projectSpinnerInitialized || (projects != null && projects.size() != (allocatedProjects.size() - 1))) {
+                SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(getContext());
+                String scopeKey = scope.hasVerifiedLocation + "|" + scope.verifiedLocationId + "|" + scope.displaySiteName;
+                int serverCount = projects != null ? projects.size() : 0;
+                if (!projectSpinnerInitialized
+                        || serverCount != lastServerProjectCount
+                        || !scopeKey.equals(lastVerifiedScopeKey)) {
+                    lastServerProjectCount = serverCount;
+                    lastVerifiedScopeKey = scopeKey;
                     updateProjectSpinner(projects);
                 }
 
@@ -377,8 +394,19 @@ public class ManageMoveSiteFragment extends Fragment
         isUpdatingProjects = true;
         allocatedProjects.clear();
         allocatedProjects.add(new AllocatedProjectModel("all", "All Locations (Allocated)"));
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(context);
         if (projects != null) {
-            allocatedProjects.addAll(projects);
+            for (AllocatedProjectModel p : projects) {
+                if (p == null) continue;
+                if (!scope.hasVerifiedLocation || SiteAccessGuard.isAllocatedProjectAtVerifiedSite(scope, p)) {
+                    allocatedProjects.add(p);
+                }
+            }
+        }
+        if (scope.hasVerifiedLocation && allocatedProjects.size() <= 1 && !scope.displaySiteName.isEmpty()) {
+            allocatedProjects.add(new AllocatedProjectModel(
+                    !scope.verifiedLocationId.isEmpty() ? scope.verifiedLocationId : scope.displaySiteName,
+                    scope.displaySiteName));
         }
 
         int selectedIndex = 0;
@@ -424,6 +452,13 @@ public class ManageMoveSiteFragment extends Fragment
     private void updateEmptyStateView() {
         if (llEmptyState == null || tvEmptyMessage == null) return;
 
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(getContext());
+        if (!scope.hasVerifiedLocation) {
+            llEmptyState.setVisibility(View.VISIBLE);
+            tvEmptyMessage.setText("Location verification is required to view and manage site movement.");
+            return;
+        }
+
         if (allocatedProjects.size() <= 1 && projectSpinnerInitialized) {
             llEmptyState.setVisibility(View.VISIBLE);
             tvEmptyMessage.setText("No projects are currently allocated to you.");
@@ -432,7 +467,7 @@ public class ManageMoveSiteFragment extends Fragment
 
         if (currentMoveList.isEmpty()) {
             llEmptyState.setVisibility(View.VISIBLE);
-            tvEmptyMessage.setText("No move site records found for " + selDay + "/" + selMonth + "/" + selYear);
+            tvEmptyMessage.setText("No move site records found at " + scope.displaySiteName + " for " + selDay + "/" + selMonth + "/" + selYear);
         } else {
             llEmptyState.setVisibility(View.GONE);
         }
@@ -488,6 +523,14 @@ public class ManageMoveSiteFragment extends Fragment
             intent.putExtra("pending_action", "OUT");
             intent.putExtra("is_movement", true);
             startActivityForResult(intent, REQUEST_CODE_MOVE_PUNCH);
+            return;
+        }
+
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(context);
+        if (!SiteAccessGuard.isRecordAtVerifiedSite(
+                scope, record.getLocationId(), record.getLocationName(), record.getProjName())) {
+            Toast.makeText(context, "Restricted: Cannot move out a worker from another site.", Toast.LENGTH_LONG).show();
+            loadData();
             return;
         }
 

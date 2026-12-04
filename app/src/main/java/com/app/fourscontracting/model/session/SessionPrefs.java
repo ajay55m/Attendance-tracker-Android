@@ -190,6 +190,7 @@ public final class SessionPrefs {
                 org.json.JSONObject o = new org.json.JSONObject();
                 o.put("id", p.id != null ? p.id : "");
                 o.put("name", p.name != null ? p.name : "");
+                o.put("location_name", p.locationName != null ? p.locationName : "");
                 o.put("break_hours", p.breakHours != null ? p.breakHours : "");
                 o.put("boq_count", p.boqCount);
                 if (p.boqs != null && !p.boqs.isEmpty()) {
@@ -244,12 +245,17 @@ public final class SessionPrefs {
             for (int i = 0; i < arr.length(); i++) {
                 org.json.JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
-                String name = o.optString("name", "");
-                if (name.isEmpty() || isStaleLegacyProject(name)) {
-                    if (isStaleLegacyProject(name)) hadStale = true;
+                String name = o.isNull("name") ? "" : o.optString("name", "");
+                if ("null".equalsIgnoreCase(name.trim())) name = "";
+                String locName = o.isNull("location_name") ? "" : o.optString("location_name", "");
+                if ("null".equalsIgnoreCase(locName.trim())) locName = "";
+                String checkName = !name.isEmpty() ? name : locName;
+                if (checkName.isEmpty() || isStaleLegacyProject(name) || isStaleLegacyProject(locName)) {
+                    if (isStaleLegacyProject(name) || isStaleLegacyProject(locName)) hadStale = true;
                     continue;
                 }
-                Project p = new Project(o.optString("id", ""), name, o.optString("break_hours", ""));
+                Project p = new Project(o.optString("id", ""), checkName, o.optString("break_hours", ""));
+                p.locationName = locName;
                 p.boqCount = o.optInt("boq_count", 0);
                 org.json.JSONArray bArr = o.optJSONArray("boqs");
                 if (bArr != null) {

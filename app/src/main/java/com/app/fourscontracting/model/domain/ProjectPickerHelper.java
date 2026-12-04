@@ -2,6 +2,7 @@ package com.app.fourscontracting.model.domain;
 
 import com.app.fourscontracting.controller.util.LocationHelper;
 import com.app.fourscontracting.model.entity.Project;
+import com.app.fourscontracting.model.session.SessionPrefs;
 
 import org.json.JSONObject;
 
@@ -43,7 +44,9 @@ public final class ProjectPickerHelper {
                 return task;
             }
             String title = getDisplayTitle();
-            if (project.name != null && !project.name.isEmpty() && !project.name.equalsIgnoreCase(title)) {
+            if (project.name != null && !project.name.isEmpty()
+                    && !"null".equalsIgnoreCase(project.name.trim())
+                    && !project.name.equalsIgnoreCase(title)) {
                 return "Site: " + project.name;
             }
             return "";
@@ -121,9 +124,10 @@ public final class ProjectPickerHelper {
             if (entry == null || entry.project == null) continue;
             String title = entry.getDisplayTitle().toLowerCase(Locale.US);
             String name = entry.project.name != null ? entry.project.name.toLowerCase(Locale.US) : "";
+            String locName = entry.project.getLocationName().toLowerCase(Locale.US);
             String id = entry.project.id != null ? entry.project.id.toLowerCase(Locale.US) : "";
             String task = entry.project.getPrimaryTaskName().toLowerCase(Locale.US);
-            if (title.contains(q) || name.contains(q) || id.contains(q) || task.contains(q)) {
+            if (title.contains(q) || name.contains(q) || locName.contains(q) || id.contains(q) || task.contains(q)) {
                 out.add(entry);
             }
         }
@@ -152,18 +156,23 @@ public final class ProjectPickerHelper {
         String pId = project.id != null ? project.id.trim() : "";
         String pName = project.name != null ? project.name.trim() : "";
         String pBoq = project.getPrimaryBoqName() != null ? project.getPrimaryBoqName().trim() : "";
+        String pLocName = project.getLocationName();
 
         for (JSONObject loc : locationData) {
             if (loc == null) continue;
-            if (!matchesProject(loc, pId, pName, pBoq)) continue;
+            if (!matchesProject(loc, pId, pName, pBoq, pLocName)) continue;
 
-            double lat = loc.optDouble("latitude", 0.0);
-            double lon = loc.optDouble("longitude", 0.0);
-            if (Math.abs(lat) < 0.0001 && Math.abs(lon) < 0.0001) continue;
+            double lat = loc.isNull("latitude") ? 0.0 : loc.optDouble("latitude", 0.0);
+            double lon = loc.isNull("longitude") ? 0.0 : loc.optDouble("longitude", 0.0);
+            if (Double.isNaN(lat) || Double.isNaN(lon) || (Math.abs(lat) < 0.0001 && Math.abs(lon) < 0.0001)) continue;
 
-            double maxLat = loc.optDouble("max_latitude", 0.0);
-            double maxLon = loc.optDouble("max_longtitude", 0.0);
-            if (maxLon == 0.0) maxLon = loc.optDouble("max_longitude", 0.0);
+            double maxLat = loc.isNull("max_latitude") ? 0.0 : loc.optDouble("max_latitude", 0.0);
+            double maxLon = loc.isNull("max_longtitude") ? 0.0 : loc.optDouble("max_longtitude", 0.0);
+            if (Double.isNaN(maxLat)) maxLat = 0.0;
+            if (Double.isNaN(maxLon) || maxLon == 0.0) {
+                maxLon = loc.isNull("max_longitude") ? 0.0 : loc.optDouble("max_longitude", 0.0);
+                if (Double.isNaN(maxLon)) maxLon = 0.0;
+            }
 
             double targetLat = (maxLat != 0.0 && maxLon != 0.0) ? (lat + maxLat) / 2.0 : lat;
             double targetLon = (maxLat != 0.0 && maxLon != 0.0) ? (lon + maxLon) / 2.0 : lon;
@@ -176,16 +185,144 @@ public final class ProjectPickerHelper {
         return minDist;
     }
 
-    private static boolean matchesProject(JSONObject loc, String pId, String pName, String pBoq) {
-        String locId = loc.optString("id", "").trim();
-        String projId = loc.optString("projectid", "").trim();
-        String locCode = loc.optString("project_code", "").trim();
-        String locProjName = loc.optString("projname", "").trim();
+    public static String optCleanJsonString(JSONObject obj, String... keys) {
+        if (obj == null || keys == null) return "";
+        for (String key : keys) {
+            String val = cleanOpt(obj, key);
+            if (!val.isEmpty()) {
+                return val;
+            }
+        }
+        return "";
+    }
+
+    /**
+     * Matches a location JSON object against the site selected by the user in the dropdown,
+     * prioritizing location_name and falling back to ID / project_code / projname.
+     */
+    public static boolean matchesSelectedSite(JSONObject loc, String targetProjectId, String targetLocationName) {
+        if (loc == null) return false;
+        String locId = cleanOpt(loc, "id");
+        String locProjId = cleanOpt(loc, "projectid");
+        String locCode = cleanOpt(loc, "project_code");
+        String locProjName = cleanOpt(loc, "projname");
+        String locName = optCleanJsonString(loc, "location_name", "locationname", "loc_name", "name");
+
+        String tName = targetLocationName != null ? targetLocationName.trim() : "";
+        String tId = targetProjectId != null ? targetProjectId.trim() : "";
+
+        if (!tName.isEmpty()) {
+            if (!locName.isEmpty() && locName.equalsIgnoreCase(tName)) {
+                return true;
+            }
+            if ((!locCode.isEmpty() && locCode.equalsIgnoreCase(tName))
+                    || (!locProjName.isEmpty() && locProjName.equalsIgnoreCase(tName))) {
+                return true;
+            }
+            if (locName.isEmpty() && !tId.isEmpty()
+                    && (tId.equalsIgnoreCase(locId) || tId.equalsIgnoreCase(locProjId)
+                    || tId.equalsIgnoreCase(locCode) || tId.equalsIgnoreCase(locProjName))) {
+                return true;
+            }
+            return false;
+        }
+
+        if (!tId.isEmpty()) {
+            return tId.equalsIgnoreCase(locId)
+                    || tId.equalsIgnoreCase(locProjId)
+                    || tId.equalsIgnoreCase(locCode)
+                    || tId.equalsIgnoreCase(locProjName);
+        }
+        return false;
+    }
+
+    /**
+     * Enriches dropdown projects with location_name from get_locations.php and appends any
+     * active locations (such as rows without project_code) missing from the initial project list.
+     */
+    public static boolean enrichProjectsWithLocationNames(List<Project> projectList, List<JSONObject> locations) {
+        if (projectList == null || locations == null || locations.isEmpty()) {
+            return false;
+        }
+        boolean changed = false;
+        for (Project p : projectList) {
+            if (p == null) continue;
+            for (JSONObject loc : locations) {
+                if (loc == null) continue;
+                if (matchesProject(loc,
+                        p.id != null ? p.id.trim() : "",
+                        p.name != null ? p.name.trim() : "",
+                        p.getPrimaryBoqName() != null ? p.getPrimaryBoqName().trim() : "",
+                        p.getLocationName())) {
+                    String locName = optCleanJsonString(loc, "location_name", "locationname", "loc_name");
+                    if (!locName.isEmpty() && !locName.equals(p.locationName)) {
+                        p.locationName = locName;
+                        changed = true;
+                    }
+                    String breakHrs = cleanOpt(loc, "break_hours");
+                    if ((p.breakHours == null || p.breakHours.trim().isEmpty()) && !breakHrs.isEmpty()) {
+                        p.breakHours = breakHrs;
+                        changed = true;
+                    }
+                    break;
+                }
+            }
+        }
+
+        for (JSONObject loc : locations) {
+            if (loc == null || loc.optInt("is_active", 1) == 0) continue;
+            String locName = optCleanJsonString(loc, "location_name", "locationname", "loc_name");
+            String code = optCleanJsonString(loc, "project_code", "projname");
+            String id = optCleanJsonString(loc, "id", "projectid");
+            String effectiveName = !locName.isEmpty() ? locName : code;
+            if (effectiveName.isEmpty()
+                    || SessionPrefs.isStaleLegacyProject(effectiveName)
+                    || SessionPrefs.isStaleLegacyProject(code)) {
+                continue;
+            }
+            boolean exists = false;
+            for (Project p : projectList) {
+                if (p == null) continue;
+                if (matchesProject(loc,
+                        p.id != null ? p.id.trim() : "",
+                        p.name != null ? p.name.trim() : "",
+                        p.getPrimaryBoqName() != null ? p.getPrimaryBoqName().trim() : "",
+                        p.getLocationName())) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) {
+                Project added = new Project(id, !code.isEmpty() ? code : locName, cleanOpt(loc, "break_hours"));
+                added.locationName = locName;
+                projectList.add(added);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static String cleanOpt(JSONObject obj, String key) {
+        if (obj == null || key == null || obj.isNull(key)) return "";
+        String val = obj.optString(key, "").trim();
+        return "null".equalsIgnoreCase(val) ? "" : val;
+    }
+
+    private static boolean matchesProject(JSONObject loc, String pId, String pName, String pBoq, String pLocName) {
+        String locId = cleanOpt(loc, "id");
+        String projId = cleanOpt(loc, "projectid");
+        String locCode = cleanOpt(loc, "project_code");
+        String locProjName = cleanOpt(loc, "projname");
+        String locName = cleanOpt(loc, "location_name");
+        if (locName.isEmpty()) locName = cleanOpt(loc, "locationname");
 
         if (!pId.isEmpty() && (pId.equalsIgnoreCase(locId) || pId.equalsIgnoreCase(projId))) {
             return true;
         }
-        if (!pName.isEmpty() && (pName.equalsIgnoreCase(locCode) || pName.equalsIgnoreCase(locProjName))) {
+        if (!pLocName.isEmpty() && !locName.isEmpty() && pLocName.equalsIgnoreCase(locName)) {
+            return true;
+        }
+        if (!pName.isEmpty() && (pName.equalsIgnoreCase(locCode) || pName.equalsIgnoreCase(locProjName) || pName.equalsIgnoreCase(locName))) {
             return true;
         }
         return !pBoq.isEmpty() && (pBoq.equalsIgnoreCase(locCode) || pBoq.equalsIgnoreCase(locProjName));

@@ -15,6 +15,7 @@ public class LabourEmployeeModel {
     private final String statusCode;
     private final String displayText;
     private final String siteName;
+    private final String locationId;
     private final String photoUrl;
     private final boolean canIn;
     private final boolean canOut;
@@ -24,14 +25,28 @@ public class LabourEmployeeModel {
     private final String timeIn;
     private final String timeOut;
 
+    private static String optClean(JSONObject json, String... keys) {
+        if (json == null || keys == null) return "";
+        for (String key : keys) {
+            if (key == null || !json.has(key) || json.isNull(key)) continue;
+            String val = json.optString(key, "").trim();
+            if (!val.isEmpty() && !"null".equalsIgnoreCase(val) && !"--".equals(val)) {
+                return val;
+            }
+        }
+        return "";
+    }
+
     public LabourEmployeeModel(JSONObject json) throws JSONException {
-        this.id = json.optString("id", "");
-        this.name = json.optString("name", json.optString("first_name", "Employee"));
-        this.statusCode = json.optString("status_code", "");
-        this.displayText = json.optString("display_text", "");
-        this.siteName = json.optString("site_name", "");
-        String rawPhoto = json.optString("photo", json.optString("photo_url", "")).trim();
-        if ((rawPhoto.isEmpty() || "null".equalsIgnoreCase(rawPhoto)) && !this.id.isEmpty()) {
+        this.id = optClean(json, "id", "empid", "emp_id", "employee_id");
+        String parsedName = optClean(json, "name", "first_name", "emp_name", "employee_name");
+        this.name = parsedName.isEmpty() ? "Employee" : parsedName;
+        this.statusCode = optClean(json, "status_code", "status");
+        this.displayText = optClean(json, "display_text", "status_text", "message");
+        this.siteName = optClean(json, "site_name", "location_name", "locationname", "checked_in_site", "current_site", "projname", "project_name");
+        this.locationId = optClean(json, "location_id", "loc_id", "locationid", "checked_in_location_id", "site_id");
+        String rawPhoto = optClean(json, "photo", "photo_url");
+        if (rawPhoto.isEmpty() && !this.id.isEmpty()) {
             rawPhoto = ApiConfig.getLabourPhotoUrl(this.id);
         } else if (!rawPhoto.isEmpty() && !rawPhoto.startsWith("http://") && !rawPhoto.startsWith("https://")) {
             if (rawPhoto.startsWith("/")) {
@@ -46,11 +61,11 @@ public class LabourEmployeeModel {
         this.photoUrl = rawPhoto;
         this.canIn = json.optBoolean("can_in", false);
         this.canOut = json.optBoolean("can_out", false);
-        this.department = json.optString("department_name", json.optString("dept", ""));
+        this.department = optClean(json, "department_name", "dept");
         this.hasIn = json.optBoolean("has_in", json.optBoolean("is_in", false));
         this.hasOut = json.optBoolean("has_out", json.optBoolean("is_out", false));
-        this.timeIn = json.optString("time_in", json.optString("timeIn", "")).trim();
-        this.timeOut = json.optString("time_out", json.optString("timeOut", "")).trim();
+        this.timeIn = optClean(json, "time_in", "timeIn", "timein", "in_time", "timein_display");
+        this.timeOut = optClean(json, "time_out", "timeOut", "timeout", "out_time", "timeout_display");
     }
 
     public LabourEmployeeModel(String id, String name, String statusCode, String displayText,
@@ -61,6 +76,7 @@ public class LabourEmployeeModel {
         this.statusCode = statusCode != null ? statusCode : "";
         this.displayText = displayText != null ? displayText : "";
         this.siteName = siteName != null ? siteName : "";
+        this.locationId = "";
         String rawPhoto = photoUrl != null ? photoUrl.trim() : "";
         if ((rawPhoto.isEmpty() || "null".equalsIgnoreCase(rawPhoto)) && !this.id.isEmpty()) {
             rawPhoto = ApiConfig.getLabourPhotoUrl(this.id);
@@ -89,6 +105,7 @@ public class LabourEmployeeModel {
     public String getStatusCode() { return statusCode; }
     public String getDisplayText() { return displayText; }
     public String getSiteName() { return siteName; }
+    public String getLocationId() { return locationId; }
     public String getPhotoUrl() { return photoUrl; }
     public boolean isCanIn() { return canIn; }
     public boolean isCanOut() { return canOut; }

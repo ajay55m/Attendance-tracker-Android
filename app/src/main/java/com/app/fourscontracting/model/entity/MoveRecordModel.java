@@ -14,6 +14,8 @@ public class MoveRecordModel {
     private final String outPhotoUrl;
     private int shiftNo = 2;
     private String date = "";
+    private String locationId = "";
+    private String locationName = "";
 
     public MoveRecordModel(String moveId, String firstName, String projName, String inTime,
                            String outTime, boolean hasIn, boolean hasOut,
@@ -146,6 +148,28 @@ public class MoveRecordModel {
 
     public void setDate(String date) {
         this.date = date != null ? date.trim() : "";
+    }
+
+    public String getLocationId() {
+        return locationId != null ? locationId : "";
+    }
+
+    public void setLocationId(String locationId) {
+        this.locationId = cleanMeta(locationId);
+    }
+
+    public String getLocationName() {
+        return locationName != null ? locationName : "";
+    }
+
+    public void setLocationName(String locationName) {
+        this.locationName = cleanMeta(locationName);
+    }
+
+    private static String cleanMeta(String val) {
+        if (val == null) return "";
+        String t = val.trim();
+        return ("null".equalsIgnoreCase(t) || "--".equals(t)) ? "" : t;
     }
 
     public boolean isPastDate() {

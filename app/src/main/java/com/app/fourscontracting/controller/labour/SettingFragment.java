@@ -19,15 +19,13 @@ import com.app.fourscontracting.model.session.UserLocalStore;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.text.Editable;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.EditText;
+import android.widget.AutoCompleteTextView;
 import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -40,9 +38,13 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.app.fourscontracting.model.entity.DepartmentModel;
+import com.app.fourscontracting.model.domain.EmployeeSearchHelper;
+import com.app.fourscontracting.model.domain.SiteAccessGuard;
 import com.app.fourscontracting.view.adapter.LabourEmployeeAdapter;
+import com.app.fourscontracting.view.helper.EmployeeAutoSearchBinder;
 import com.app.fourscontracting.model.entity.LabourEmployeeModel;
 import com.app.fourscontracting.model.api.LabourManagementApi;
+import com.app.fourscontracting.model.api.ManageAttendanceApi;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -69,7 +71,8 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
     private View emptyContainer;
     private ProgressBar progress;
     private Spinner spinnerDept;
-    private EditText etSearch;
+    private AutoCompleteTextView etSearch;
+    private EmployeeAutoSearchBinder searchBinder;
     private RecyclerView recyclerView;
     private View cardSelfCheckInReminder;
     private View btnSelfCheckInNow;
@@ -78,8 +81,11 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
     private String projId = "";
     private String selectedDeptId = "";
     private boolean isVerifyAutoLaunchInFlight = false;
+    private boolean isDepartmentsLoading = false;
+    private int employeeLoadSeq = 0;
 
     private final List<LabourEmployeeModel> fullEmployeeList = new ArrayList<>();
+    private final List<LabourEmployeeModel> rawServerEmployees = new ArrayList<>();
 
     @Nullable
     @Override
@@ -129,22 +135,15 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         if (btnSelfCheckInNow != null) btnSelfCheckInNow.setOnClickListener(openSelfTab);
         if (cardSelfCheckInReminder != null) cardSelfCheckInReminder.setOnClickListener(openSelfTab);
 
-        // Live Search Filter
+        // Live Auto-Search Dropdown Filter
         if (etSearch != null) {
-            etSearch.addTextChangedListener(new TextWatcher() {
-                @Override
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                }
-
-                @Override
-                public void onTextChanged(CharSequence s, int start, int before, int count) {
-                    filterEmployees(s.toString());
-                }
-
-                @Override
-                public void afterTextChanged(Editable s) {
-                }
-            });
+            View btnClearSearch = view.findViewById(R.id.btn_clear_worker_search);
+            View btnDropdownSearch = view.findViewById(R.id.btn_dropdown_worker_search);
+            searchBinder = new EmployeeAutoSearchBinder(
+                    etSearch,
+                    btnClearSearch,
+                    btnDropdownSearch,
+                    this::filterEmployees);
         }
     }
 
@@ -325,12 +324,18 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
     }
 
     private void loadDepartments() {
+        if (!isAdded() || getContext() == null || isDepartmentsLoading)
+            return;
+        isDepartmentsLoading = true;
         if (progress != null)
             progress.setVisibility(View.VISIBLE);
+        if (emptyContainer != null)
+            emptyContainer.setOnClickListener(null);
         api.fetchDepartments(requireContext(), new LabourManagementApi.DepartmentsCallback() {
             @Override
             public void onSuccess(List<DepartmentModel> departments) {
-                if (!isAdded())
+                isDepartmentsLoading = false;
+                if (!isAdded() || getContext() == null)
                     return;
                 List<DepartmentModel> fullList = new ArrayList<>();
                 fullList.add(new DepartmentModel("", "-- Select Department --"));
@@ -398,12 +403,22 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
 
             @Override
             public void onError(String message) {
-                if (!isAdded())
+                isDepartmentsLoading = false;
+                if (!isAdded() || getContext() == null)
                     return;
                 if (progress != null)
                     progress.setVisibility(View.GONE);
                 if (message != null && !message.contains("Missing Dept")) {
                     Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
+                }
+                if (emptyContainer != null) {
+                    emptyContainer.setVisibility(View.VISIBLE);
+                    emptyContainer.setOnClickListener(v -> loadDepartments());
+                }
+                if (tvEmpty != null) {
+                    tvEmpty.setText((message != null && !message.isEmpty())
+                            ? message
+                            : "Unable to load departments. Tap to retry.");
                 }
             }
         });
@@ -481,40 +496,124 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
     private boolean isLockedOtherSite(LabourEmployeeModel item) {
         if (item == null)
             return false;
-        String code = item.getStatusCode() != null ? item.getStatusCode().trim().toUpperCase() : "";
-        String text = item.getDisplayText() != null ? item.getDisplayText().trim().toUpperCase() : "";
-        String site = item.getSiteName() != null ? item.getSiteName().trim().toUpperCase() : "";
-
-        // 1. Explicit LOCKED_OTHER or BUSY_OTHER status from backend
-        if ("LOCKED_OTHER".equalsIgnoreCase(code) || "BUSY_OTHER".equalsIgnoreCase(code)) {
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(getContext());
+        if (SiteAccessGuard.isCheckedInAtOtherSite(scope, item)) {
             return true;
         }
+        return SiteAccessGuard.isWorkerCheckedInAtOtherSiteToday(scope, item.getId(), uid);
+    }
 
-        // 2. Worker cannot clock IN or OUT at current location AND is marked
-        // busy/checked-in at another site
-        if (!item.isCanIn() && !item.isCanOut()) {
-            if (text.contains("BUSY AT") || text.contains("LOCKED")
-                    || (site.length() > 0 && !site.equals("NOT MARKED"))) {
-                return true;
+    private void syncTodayOtherSiteCheckIns() {
+        Context context = getContext();
+        if (context == null || !isAdded() || TextUtils.isEmpty(uid)) {
+            return;
+        }
+        java.util.Calendar cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dubai"));
+        String d = String.format(java.util.Locale.US, "%02d", cal.get(java.util.Calendar.DAY_OF_MONTH));
+        String m = String.format(java.util.Locale.US, "%02d", cal.get(java.util.Calendar.MONTH) + 1);
+        String y = String.valueOf(cal.get(java.util.Calendar.YEAR));
+        final String todayKey = y + "-" + m + "-" + d;
+
+        new ManageAttendanceApi().fetchFeed(context, uid, "all", d, m, y,
+                new ManageAttendanceApi.FeedCallback() {
+                    @Override
+                    public void onSuccess(String userName,
+                                          List<com.app.fourscontracting.model.entity.AllocatedProjectModel> projects,
+                                          List<com.app.fourscontracting.model.entity.AttendanceRecordModel> attendanceRecords,
+                                          List<com.app.fourscontracting.model.entity.MoveRecordModel> moveRecords) {
+                        if (!isAdded() || getContext() == null) return;
+                        if (attendanceRecords != null) {
+                            SiteAccessGuard.updateTodayAttendanceRecords(todayKey, attendanceRecords);
+                            if (!rawServerEmployees.isEmpty()) {
+                                applyEmployeeFiltersAndUpdateUi();
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        // Best-effort cross-site check; primary backend flags still apply
+                    }
+                });
+    }
+
+    private void applyEmployeeFiltersAndUpdateUi() {
+        if (!isAdded() || getContext() == null) return;
+        fullEmployeeList.clear();
+        int visibleTotal = 0;
+        int visibleIn = 0;
+        int visibleOut = 0;
+
+        for (LabourEmployeeModel m : rawServerEmployees) {
+            if (m == null) continue;
+
+            // Exclude supervisor's self attendance from Labour screen (managed in Self Attendance)
+            if (isSupervisorSelfEmployee(m)) {
+                continue;
             }
+
+            // Completely hide employees checked-in at another location
+            if (isLockedOtherSite(m)) {
+                continue;
+            }
+
+            visibleTotal++;
+
+            // Don't display completed/shift-finished employees on Labour page (managed in Manage Attendance)
+            if (m.isClockedOut()) {
+                visibleOut++; // Track OUT count for top metric strip
+                continue; // Do NOT add completed employees to the active worker list
+            }
+
+            // Don't display already checked-in employees on Labour page (check-out is managed in Manage Attendance)
+            if (m.isClockedIn()) {
+                visibleIn++; // Track IN count for top metric strip
+                continue; // Do NOT add checked-in employees to the Labour check-in queue
+            }
+
+            fullEmployeeList.add(m);
         }
 
-        return false;
+        if (tvTotalCount != null) tvTotalCount.setText(String.valueOf(visibleTotal));
+        if (tvInCount != null) tvInCount.setText(String.valueOf(visibleIn));
+        if (tvOutCount != null) tvOutCount.setText(String.valueOf(visibleOut));
+
+        if (getActivity() instanceof DashboardActivity) {
+            ((DashboardActivity) getActivity()).updateManageBadge(visibleIn);
+        }
+
+        if (searchBinder != null) {
+            searchBinder.updateOptions(EmployeeSearchHelper.buildFromLabourEmployees(fullEmployeeList));
+        }
+
+        String currentQuery = searchBinder != null ? searchBinder.getCurrentQuery() : "";
+        filterEmployees(currentQuery);
     }
 
     private void loadEmployees() {
+        if (!isAdded() || getContext() == null)
+            return;
         if (progress != null)
             progress.setVisibility(View.VISIBLE);
-        if (emptyContainer != null)
+        if (emptyContainer != null) {
             emptyContainer.setVisibility(View.GONE);
+            emptyContainer.setOnClickListener(null);
+        }
 
-        if (TextUtils.isEmpty(selectedDeptId)) {
+        final int requestSeq = ++employeeLoadSeq;
+        final String requestedDeptId = selectedDeptId != null ? selectedDeptId : "";
+
+        if (TextUtils.isEmpty(requestedDeptId)) {
             if (progress != null)
                 progress.setVisibility(View.GONE);
             tvTotalCount.setText("0");
             tvInCount.setText("0");
             tvOutCount.setText("0");
+            rawServerEmployees.clear();
             fullEmployeeList.clear();
+            if (searchBinder != null) {
+                searchBinder.updateOptions(new ArrayList<>());
+            }
             adapter.setItems(new ArrayList<>());
             if (emptyContainer != null)
                 emptyContainer.setVisibility(View.VISIBLE);
@@ -526,80 +625,62 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         SessionPrefs session = new SessionPrefs(requireContext());
         String locationId = session.getLocationId();
 
-        api.fetchEmployees(requireContext(), uid, locationId, selectedDeptId,
+        syncTodayOtherSiteCheckIns();
+
+        api.fetchEmployees(requireContext(), uid, locationId, requestedDeptId,
                 new LabourManagementApi.EmployeesCallback() {
                     @Override
                     public void onSuccess(List<LabourEmployeeModel> employees, int totalCount, int inCount,
                             int outCount) {
-                        if (!isAdded())
+                        if (!isAdded() || getContext() == null)
                             return;
+                        if (requestSeq != employeeLoadSeq || !requestedDeptId.equals(selectedDeptId)) {
+                            return;
+                        }
                         if (progress != null)
                             progress.setVisibility(View.GONE);
 
-                        fullEmployeeList.clear();
-                        int visibleTotal = 0;
-                        int visibleIn = 0;
-                        int visibleOut = 0;
-
+                        rawServerEmployees.clear();
                         if (employees != null) {
-                            for (LabourEmployeeModel m : employees) {
-                                // Exclude supervisor's self attendance from Labour screen (managed in Self Attendance)
-                                if (isSupervisorSelfEmployee(m)) {
-                                    continue;
-                                }
-
-                                // Completely hide employees checked-in at another location
-                                if (isLockedOtherSite(m)) {
-                                    continue;
-                                }
-
-                                visibleTotal++;
-
-                                // Don't display completed/shift-finished employees on Labour page (managed in Manage Attendance)
-                                if (m.isClockedOut()) {
-                                    visibleOut++; // Track OUT count for top metric strip
-                                    continue; // Do NOT add completed employees to the active worker list
-                                }
-
-                                // Don't display already checked-in employees on Labour page (check-out is managed in Manage Attendance)
-                                if (m.isClockedIn()) {
-                                    visibleIn++; // Track IN count for top metric strip
-                                    continue; // Do NOT add checked-in employees to the Labour check-in queue
-                                }
-
-                                fullEmployeeList.add(m);
-                            }
+                            rawServerEmployees.addAll(employees);
                         }
-
-                        tvTotalCount.setText(String.valueOf(visibleTotal));
-                        tvInCount.setText(String.valueOf(visibleIn));
-                        tvOutCount.setText(String.valueOf(visibleOut));
-
-                        if (getActivity() instanceof DashboardActivity) {
-                            ((DashboardActivity) getActivity()).updateManageBadge(visibleIn);
-                        }
-
-                        String currentQuery = etSearch != null ? etSearch.getText().toString() : "";
-                        filterEmployees(currentQuery);
+                        applyEmployeeFiltersAndUpdateUi();
                     }
 
                     @Override
                     public void onError(String message) {
-                        if (!isAdded())
+                        if (!isAdded() || getContext() == null)
                             return;
+                        if (requestSeq != employeeLoadSeq || !requestedDeptId.equals(selectedDeptId)) {
+                            return;
+                        }
                         if (progress != null)
                             progress.setVisibility(View.GONE);
 
+                        rawServerEmployees.clear();
+                        fullEmployeeList.clear();
+                        if (searchBinder != null) {
+                            searchBinder.updateOptions(new ArrayList<>());
+                        }
+                        adapter.setItems(new ArrayList<>());
+
                         String userFriendlyMsg = message;
-                        if (message != null && (message.contains("Missing Dept") || message.contains("Missing Dept ID")
-                                || message.toLowerCase().contains("missing"))) {
+                        boolean isMissingDept = message != null && (message.contains("Missing Dept")
+                                || message.contains("Missing Dept ID")
+                                || message.toLowerCase().contains("missing"));
+                        if (isMissingDept) {
                             userFriendlyMsg = "Select a department to view workers";
                         } else {
-                            Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
+                            if (userFriendlyMsg == null || userFriendlyMsg.trim().isEmpty()) {
+                                userFriendlyMsg = "Unable to load workers. Tap to retry.";
+                            }
+                            Toast.makeText(requireContext(), userFriendlyMsg, Toast.LENGTH_SHORT).show();
                         }
 
-                        if (emptyContainer != null)
+                        if (emptyContainer != null) {
                             emptyContainer.setVisibility(View.VISIBLE);
+                            emptyContainer.setOnClickListener(isMissingDept ? null : v -> loadEmployees());
+                        }
                         if (tvEmpty != null)
                             tvEmpty.setText(userFriendlyMsg);
                     }
@@ -609,8 +690,10 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
     private void filterEmployees(String query) {
         if (fullEmployeeList.isEmpty()) {
             adapter.setItems(new ArrayList<>());
-            if (emptyContainer != null)
+            if (emptyContainer != null) {
+                emptyContainer.setOnClickListener(null);
                 emptyContainer.setVisibility(View.VISIBLE);
+            }
             if (tvEmpty != null)
                 tvEmpty.setText("No workers found for this location");
             return;
@@ -618,31 +701,28 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
 
         if (TextUtils.isEmpty(query)) {
             adapter.setItems(fullEmployeeList);
-            if (emptyContainer != null)
+            if (emptyContainer != null) {
+                emptyContainer.setOnClickListener(null);
                 emptyContainer.setVisibility(View.GONE);
+            }
             return;
         }
 
-        String q = query != null ? query.trim().toLowerCase(java.util.Locale.US) : "";
-        List<LabourEmployeeModel> filtered = new ArrayList<>();
-        for (LabourEmployeeModel item : fullEmployeeList) {
-            if (item == null) continue;
-
-            if (item.getName().toLowerCase(java.util.Locale.US).contains(q)
-                    || item.getId().toLowerCase(java.util.Locale.US).contains(q)) {
-                filtered.add(item);
-            }
-        }
+        List<LabourEmployeeModel> filtered = EmployeeSearchHelper.filterLabourEmployees(fullEmployeeList, query);
 
         adapter.setItems(filtered);
         if (filtered.isEmpty()) {
-            if (emptyContainer != null)
+            if (emptyContainer != null) {
+                emptyContainer.setOnClickListener(null);
                 emptyContainer.setVisibility(View.VISIBLE);
+            }
             if (tvEmpty != null)
                 tvEmpty.setText("No matching workers found");
         } else {
-            if (emptyContainer != null)
+            if (emptyContainer != null) {
+                emptyContainer.setOnClickListener(null);
                 emptyContainer.setVisibility(View.GONE);
+            }
         }
     }
 
@@ -661,6 +741,16 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         if (!session.isLocationSessionValid()) {
             Toast.makeText(requireContext(), AppMessages.SUPERVISOR_LOCATION_REQUIRED, Toast.LENGTH_LONG).show();
             launchLocationVerifyInitialAuto();
+            return;
+        }
+
+        if ("IN".equalsIgnoreCase(actionType) && item != null && isLockedOtherSite(item)) {
+            new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                    .setTitle("Time In Restricted")
+                    .setMessage(item.getName() + " is already checked in at another site today and cannot be marked Time In here.")
+                    .setPositiveButton("OK", null)
+                    .show();
+            loadEmployees();
             return;
         }
 
@@ -721,6 +811,9 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_CODE_SUPERVISOR_VERIFY || requestCode == REQUEST_CODE_ATTENDANCE_PUNCH) {
             isVerifyAutoLaunchInFlight = false;
+            if (!isAdded() || getContext() == null) {
+                return;
+            }
             SessionPrefs session = new SessionPrefs(requireContext());
             if (data != null && resultCode == android.app.Activity.RESULT_OK) {
                 String locId = data.getStringExtra("location_id");
@@ -738,9 +831,9 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
             }
             if (session.isLocationSessionValid()) {
                 String pName = session.getProjectName();
-                if (pName != null && !pName.isEmpty())
+                if (tvLocation != null && pName != null && !pName.isEmpty())
                     tvLocation.setText(pName);
-                loadDepartments();
+                // onResume() -> checkLocationSessionAndInit() triggers loadDepartments() immediately after this callback
             } else {
                 Toast.makeText(requireContext(), AppMessages.SUPERVISOR_LOCATION_REQUIRED, Toast.LENGTH_LONG).show();
             }

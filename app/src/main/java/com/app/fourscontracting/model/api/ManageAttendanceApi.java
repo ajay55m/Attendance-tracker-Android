@@ -218,7 +218,7 @@ public class ManageAttendanceApi {
                                 String ownDate = optCleanString(ownObj, "date", "attendance_date", "punch_date", "created_date");
                                 if (ownDate.isEmpty()) ownDate = apiDate;
 
-                                attendanceRecords.add(new AttendanceRecordModel(
+                                AttendanceRecordModel ownModel = new AttendanceRecordModel(
                                         attendIdVal,
                                         uIdVal,
                                         eIdVal,
@@ -233,7 +233,11 @@ public class ManageAttendanceApi {
                                         outPhoto,
                                         ownShiftNo,
                                         ownDate
-                                ));
+                                );
+                                ownModel.setLocationId(optCleanString(ownObj, "location_id", "loc_id", "locationid", "matched_loc_id"));
+                                ownModel.setLocationName(optCleanString(ownObj, "location_name", "locationname", "loc_name", "site_name"));
+                                ownModel.setEmpNo(optCleanString(ownObj, "employee_number", "emp_no", "employee_no"));
+                                attendanceRecords.add(ownModel);
                             }
                         }
 
@@ -309,7 +313,7 @@ public class ManageAttendanceApi {
                                     String recordDate = optCleanString(rObj, "date", "attendance_date", "punch_date", "created_date");
                                     if (recordDate.isEmpty()) recordDate = apiDate;
 
-                                    attendanceRecords.add(new AttendanceRecordModel(
+                                    AttendanceRecordModel recModel = new AttendanceRecordModel(
                                             attendIdVal,
                                             userIdVal,
                                             empIdVal,
@@ -324,7 +328,11 @@ public class ManageAttendanceApi {
                                             outPhoto,
                                             shiftNoVal,
                                             recordDate
-                                    ));
+                                    );
+                                    recModel.setLocationId(optCleanString(rObj, "location_id", "loc_id", "locationid", "matched_loc_id", "site_id"));
+                                    recModel.setLocationName(optCleanString(rObj, "location_name", "locationname", "loc_name", "site_name"));
+                                    recModel.setEmpNo(empNum);
+                                    attendanceRecords.add(recModel);
                                 }
                             }
                         }
@@ -362,7 +370,7 @@ public class ManageAttendanceApi {
                                     String moveDate = optCleanString(mObj, "attendance_date", "date", "punch_date", "created_date");
                                     if (moveDate.isEmpty()) moveDate = apiDate;
 
-                                    attendanceRecords.add(new AttendanceRecordModel(
+                                    AttendanceRecordModel moveAttModel = new AttendanceRecordModel(
                                             mAttId,
                                             uid,
                                             mEmpId,
@@ -377,7 +385,11 @@ public class ManageAttendanceApi {
                                             outP,
                                             mShiftNo,
                                             moveDate
-                                    ));
+                                    );
+                                    moveAttModel.setLocationId(optCleanString(mObj, "location_id", "loc_id", "locationid", "matched_loc_id", "site_id"));
+                                    moveAttModel.setLocationName(optCleanString(mObj, "location_name", "locationname", "loc_name", "site_name"));
+                                    moveAttModel.setEmpNo(optCleanString(mObj, "employee_number", "emp_no", "employee_no"));
+                                    attendanceRecords.add(moveAttModel);
                                 }
                             }
                         }
@@ -589,7 +601,7 @@ public class ManageAttendanceApi {
                 if (mDate.isEmpty() && fallbackDate != null && !fallbackDate.trim().isEmpty()) {
                     mDate = fallbackDate.trim();
                 }
-                outList.add(new MoveRecordModel(
+                MoveRecordModel moveRecord = new MoveRecordModel(
                         mId,
                         mAttId,
                         eId,
@@ -603,7 +615,10 @@ public class ManageAttendanceApi {
                         outPhoto,
                         sNo,
                         mDate
-                ));
+                );
+                moveRecord.setLocationId(optCleanString(mObj, "location_id", "loc_id", "locationid", "matched_loc_id", "site_id"));
+                moveRecord.setLocationName(optCleanString(mObj, "location_name", "locationname", "loc_name", "site_name"));
+                outList.add(moveRecord);
             }
         }
     }

@@ -19,6 +19,9 @@ public class AttendanceRecordModel {
     private final String outPhotoUrl;
     private int shiftNo = 1;
     private String date = "";
+    private String locationId = "";
+    private String locationName = "";
+    private String empNo = "";
 
     public AttendanceRecordModel(String attendId, String firstName, String projName, String timeIn,
                                  String timeOut, double breakHours, boolean hasIn, boolean hasOut,
@@ -180,6 +183,36 @@ public class AttendanceRecordModel {
 
     public void setDate(String date) {
         this.date = date != null ? date.trim() : "";
+    }
+
+    public String getLocationId() {
+        return locationId != null ? locationId : "";
+    }
+
+    public void setLocationId(String locationId) {
+        this.locationId = cleanMeta(locationId);
+    }
+
+    public String getLocationName() {
+        return locationName != null ? locationName : "";
+    }
+
+    public void setLocationName(String locationName) {
+        this.locationName = cleanMeta(locationName);
+    }
+
+    public String getEmpNo() {
+        return empNo != null ? empNo : "";
+    }
+
+    public void setEmpNo(String empNo) {
+        this.empNo = cleanMeta(empNo);
+    }
+
+    private static String cleanMeta(String val) {
+        if (val == null) return "";
+        String t = val.trim();
+        return ("null".equalsIgnoreCase(t) || "--".equals(t)) ? "" : t;
     }
 
     public boolean isPastDate() {

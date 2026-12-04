@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.AutoCompleteTextView;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.ImageButton;
@@ -35,8 +36,11 @@ import com.app.fourscontracting.model.session.UserLocalStore;
 import com.app.fourscontracting.model.entity.AllocatedProjectModel;
 import com.app.fourscontracting.view.adapter.AttendanceFeedAdapter;
 import com.app.fourscontracting.model.entity.AttendanceRecordModel;
+import com.app.fourscontracting.view.helper.EmployeeAutoSearchBinder;
 import com.app.fourscontracting.view.helper.ImageLoaderHelper;
 import com.app.fourscontracting.model.api.ManageAttendanceApi;
+import com.app.fourscontracting.model.domain.EmployeeSearchHelper;
+import com.app.fourscontracting.model.domain.SiteAccessGuard;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -72,9 +76,14 @@ public class ManageAttendanceFragment extends Fragment
     private boolean projectSpinnerInitialized = false;
     private boolean isInitializingDateSpinners = true;
     private boolean isUpdatingProjects = false;
+    private int lastServerProjectCount = -1;
+    private String lastVerifiedScopeKey = "";
 
     private final List<AllocatedProjectModel> allocatedProjects = new ArrayList<>();
     private final List<AttendanceRecordModel> currentAttendanceList = new ArrayList<>();
+    private final List<AttendanceRecordModel> displayedAttendanceList = new ArrayList<>();
+    private EmployeeAutoSearchBinder employeeSearchBinder;
+    private String currentSearchQuery = "";
 
     @Nullable
     @Override
@@ -160,6 +169,20 @@ public class ManageAttendanceFragment extends Fragment
         tvStatActive = view.findViewById(R.id.tv_stat_active);
         tvStatCompleted = view.findViewById(R.id.tv_stat_completed);
         progressBar = view.findViewById(R.id.progress_manage_attendance);
+
+        AutoCompleteTextView searchInput = view.findViewById(R.id.actv_search_manage_employee);
+        View btnClearSearch = view.findViewById(R.id.btn_clear_manage_search);
+        View btnDropdownSearch = view.findViewById(R.id.btn_dropdown_manage_search);
+        if (searchInput != null) {
+            employeeSearchBinder = new EmployeeAutoSearchBinder(
+                    searchInput,
+                    btnClearSearch,
+                    btnDropdownSearch,
+                    query -> {
+                        currentSearchQuery = query != null ? query : "";
+                        applyEmployeeSearchFilter();
+                    });
+        }
     }
 
     private void setupDateSpinners() {
@@ -302,6 +325,8 @@ public class ManageAttendanceFragment extends Fragment
         if (inputRecords == null)
             return new ArrayList<>();
 
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(getContext());
+
         String targetName = "";
         if (!"all".equalsIgnoreCase(selectedProjectId) && !TextUtils.isEmpty(selectedProjectId)) {
             for (AllocatedProjectModel p : allocatedProjects) {
@@ -323,6 +348,12 @@ public class ManageAttendanceFragment extends Fragment
             // Exclude supervisor's self attendance record from Manage Attendance
             // Supervisor checkout is handled strictly in Self Attendance tab.
             if (isSupervisorSelfRecord(record)) {
+                continue;
+            }
+
+            // Hide records from other locations so supervisors cannot check out or edit breaks remotely
+            if (!SiteAccessGuard.isRecordAtVerifiedSite(
+                    scope, record.getLocationId(), record.getLocationName(), record.getProjName())) {
                 continue;
             }
 
@@ -381,8 +412,19 @@ public class ManageAttendanceFragment extends Fragment
                         if (swipeRefreshLayout != null)
                             swipeRefreshLayout.setRefreshing(false);
 
+                        String queryDateKey = selYear + "-" + selMonth + "-" + selDay;
+                        if (attendanceRecords != null && queryDateKey.equals(SiteAccessGuard.getTodayDateKey())) {
+                            SiteAccessGuard.updateTodayAttendanceRecords(queryDateKey, attendanceRecords);
+                        }
+
+                        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(getContext());
+                        String scopeKey = scope.hasVerifiedLocation + "|" + scope.verifiedLocationId + "|" + scope.displaySiteName;
+                        int serverCount = projects != null ? projects.size() : 0;
                         if (!projectSpinnerInitialized
-                                || (projects != null && projects.size() != (allocatedProjects.size() - 1))) {
+                                || serverCount != lastServerProjectCount
+                                || !scopeKey.equals(lastVerifiedScopeKey)) {
+                            lastServerProjectCount = serverCount;
+                            lastVerifiedScopeKey = scopeKey;
                             updateProjectSpinner(projects);
                         }
 
@@ -391,12 +433,12 @@ public class ManageAttendanceFragment extends Fragment
                             List<AttendanceRecordModel> filtered = filterRecordsBySelectedProject(attendanceRecords);
                             currentAttendanceList.addAll(filtered);
                         }
-                        if (attendanceAdapter != null) {
-                            attendanceAdapter.setItems(currentAttendanceList);
+                        if (employeeSearchBinder != null) {
+                            employeeSearchBinder.updateOptions(
+                                    EmployeeSearchHelper.buildFromAttendanceRecords(currentAttendanceList));
                         }
-
+                        applyEmployeeSearchFilter();
                         updateSummaryMetrics();
-                        updateEmptyStateView();
                     }
 
                     @Override
@@ -411,11 +453,11 @@ public class ManageAttendanceFragment extends Fragment
                             Toast.makeText(getContext(), message, Toast.LENGTH_SHORT).show();
                         }
                         currentAttendanceList.clear();
-                        if (attendanceAdapter != null) {
-                            attendanceAdapter.setItems(currentAttendanceList);
+                        if (employeeSearchBinder != null) {
+                            employeeSearchBinder.updateOptions(new ArrayList<>());
                         }
+                        applyEmployeeSearchFilter();
                         updateSummaryMetrics();
-                        updateEmptyStateView();
                     }
                 });
     }
@@ -428,8 +470,19 @@ public class ManageAttendanceFragment extends Fragment
         isUpdatingProjects = true;
         allocatedProjects.clear();
         allocatedProjects.add(new AllocatedProjectModel("all", "All Locations (Allocated)"));
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(context);
         if (projects != null) {
-            allocatedProjects.addAll(projects);
+            for (AllocatedProjectModel p : projects) {
+                if (p == null) continue;
+                if (!scope.hasVerifiedLocation || SiteAccessGuard.isAllocatedProjectAtVerifiedSite(scope, p)) {
+                    allocatedProjects.add(p);
+                }
+            }
+        }
+        if (scope.hasVerifiedLocation && allocatedProjects.size() <= 1 && !scope.displaySiteName.isEmpty()) {
+            allocatedProjects.add(new AllocatedProjectModel(
+                    !scope.verifiedLocationId.isEmpty() ? scope.verifiedLocationId : scope.displaySiteName,
+                    scope.displaySiteName));
         }
 
         int selectedIndex = 0;
@@ -475,9 +528,26 @@ public class ManageAttendanceFragment extends Fragment
         });
     }
 
+    private void applyEmployeeSearchFilter() {
+        displayedAttendanceList.clear();
+        displayedAttendanceList.addAll(
+                EmployeeSearchHelper.filterAttendanceRecords(currentAttendanceList, currentSearchQuery));
+        if (attendanceAdapter != null) {
+            attendanceAdapter.setItems(displayedAttendanceList);
+        }
+        updateEmptyStateView();
+    }
+
     private void updateEmptyStateView() {
         if (llEmptyState == null || tvEmptyMessage == null)
             return;
+
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(getContext());
+        if (!scope.hasVerifiedLocation) {
+            llEmptyState.setVisibility(View.VISIBLE);
+            tvEmptyMessage.setText("Location verification is required to view and manage site attendance.");
+            return;
+        }
 
         if (allocatedProjects.size() <= 1 && projectSpinnerInitialized) {
             llEmptyState.setVisibility(View.VISIBLE);
@@ -487,7 +557,10 @@ public class ManageAttendanceFragment extends Fragment
 
         if (currentAttendanceList.isEmpty()) {
             llEmptyState.setVisibility(View.VISIBLE);
-            tvEmptyMessage.setText("No attendance found for " + selDay + "/" + selMonth + "/" + selYear);
+            tvEmptyMessage.setText("No attendance found at " + scope.displaySiteName + " for " + selDay + "/" + selMonth + "/" + selYear);
+        } else if (displayedAttendanceList.isEmpty()) {
+            llEmptyState.setVisibility(View.VISIBLE);
+            tvEmptyMessage.setText("No matching employees found for \"" + currentSearchQuery.trim() + "\"");
         } else {
             llEmptyState.setVisibility(View.GONE);
         }
@@ -618,6 +691,14 @@ public class ManageAttendanceFragment extends Fragment
             return;
         }
 
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(context);
+        if (!SiteAccessGuard.isRecordAtVerifiedSite(
+                scope, record.getLocationId(), record.getLocationName(), record.getProjName())) {
+            Toast.makeText(context, "Restricted: Cannot check out a worker from another site.", Toast.LENGTH_LONG).show();
+            loadData();
+            return;
+        }
+
         String freshToken = session.issueFreshVerificationToken();
         String targetLocId = session.getLocationId();
         String pName = session.getProjectName();
@@ -672,6 +753,14 @@ public class ManageAttendanceFragment extends Fragment
         Context context = getContext();
         if (context == null || record == null || !isAdded())
             return;
+
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(context);
+        if (!SiteAccessGuard.isRecordAtVerifiedSite(
+                scope, record.getLocationId(), record.getLocationName(), record.getProjName())) {
+            Toast.makeText(context, "Restricted: Cannot edit break for a worker from another site.", Toast.LENGTH_LONG).show();
+            loadData();
+            return;
+        }
 
         Dialog dialog = new Dialog(context);
         dialog.setContentView(R.layout.dialog_break_status);

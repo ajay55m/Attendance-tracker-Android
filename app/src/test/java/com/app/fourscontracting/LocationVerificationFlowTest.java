@@ -478,4 +478,73 @@ public class LocationVerificationFlowTest {
         assertFalse(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("1.3", "1.10"));
         assertFalse(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("1.3", "1.3"));
     }
+
+    @Test
+    public void testLocationNameDropdownDisplayAndCoordinatesBoxVerification() throws Exception {
+        String getLocationsJson = "["
+                + "{\"id\":32,\"project_code\":null,\"project_description\":\"\",\"client_name\":\"4\",\"break_hours\":0,\"location_name\":\"Shuaiba\",\"latitude\":29.193987,\"longitude\":50.032729,\"max_latitude\":29.194347,\"max_longtitude\":50.033089,\"is_active\":1,\"projname\":null},"
+                + "{\"id\":1,\"project_code\":\"FSCO/BCC/26/543\",\"project_description\":\"Supply of manpower to KCC RDF Site\",\"client_name\":\"1\",\"break_hours\":30,\"location_name\":\"Shaab National Parking\",\"latitude\":25.2647227,\"longitude\":55.2924146,\"max_latitude\":null,\"max_longtitude\":null,\"is_active\":1,\"projname\":\"FSCO/BCC/26/543\"},"
+                + "{\"id\":11,\"project_code\":\"FSCO/ECP/26/559\",\"project_description\":\"DB Replacement Works in Kuwait Airways\",\"client_name\":\"1\",\"break_hours\":30,\"location_name\":\"Shaab Car Parking\",\"latitude\":25.2647227,\"longitude\":55.2924146,\"max_latitude\":null,\"max_longtitude\":null,\"is_active\":1,\"projname\":\"FSCO/ECP/26/559\"},"
+                + "{\"id\":12,\"project_code\":\"RST\",\"project_description\":\"Rathna Softnet Technology\",\"client_name\":\"4\",\"break_hours\":30,\"location_name\":\"RST\",\"latitude\":8.1863354,\"longitude\":77.4253175,\"max_latitude\":8.1873354,\"max_longtitude\":77.4263175,\"is_active\":1,\"projname\":\"RST\"}"
+                + "]";
+
+        org.json.JSONArray arr = new org.json.JSONArray(getLocationsJson);
+        java.util.List<org.json.JSONObject> locations = new java.util.ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) {
+            locations.add(arr.getJSONObject(i));
+        }
+
+        // Initial project list from getprojects.php without location_name and without Shuaiba (project_code: null)
+        java.util.List<Project> projectList = new java.util.ArrayList<>();
+        Project p1 = new Project("1", "FSCO/BCC/26/543", "30");
+        p1.boqs.add(new Project.Boq(1, "FSCO/BCC/26/543", "KCC RDF Site"));
+        projectList.add(p1);
+        projectList.add(new Project("11", "FSCO/ECP/26/559", "30"));
+        projectList.add(new Project("12", "RST", "30"));
+
+        boolean changed = com.app.fourscontracting.model.domain.ProjectPickerHelper
+                .enrichProjectsWithLocationNames(projectList, locations);
+        assertTrue(changed);
+        assertEquals(4, projectList.size());
+
+        // Dropdown display must be location_name only
+        assertEquals("Shaab National Parking", p1.toString());
+        assertEquals("Shaab Car Parking", projectList.get(1).toString());
+        assertEquals("RST", projectList.get(2).toString());
+        Project shuaiba = projectList.get(3);
+        assertEquals("32", shuaiba.id);
+        assertEquals("Shuaiba", shuaiba.toString());
+        assertEquals("Shuaiba", shuaiba.getLocationName());
+
+        // JSON null must not turn into literal "null"
+        assertEquals("", com.app.fourscontracting.model.domain.ProjectPickerHelper.optCleanJsonString(locations.get(0), "project_code", "projname"));
+
+        // Selecting "Shuaiba" must match ONLY Shuaiba's location entry and verify its bounding box
+        assertTrue(com.app.fourscontracting.model.domain.ProjectPickerHelper.matchesSelectedSite(locations.get(0), shuaiba.id, shuaiba.toString()));
+        assertFalse(com.app.fourscontracting.model.domain.ProjectPickerHelper.matchesSelectedSite(locations.get(1), shuaiba.id, shuaiba.toString()));
+        assertFalse(com.app.fourscontracting.model.domain.ProjectPickerHelper.matchesSelectedSite(locations.get(3), shuaiba.id, shuaiba.toString()));
+
+        org.json.JSONObject shuaibaLoc = locations.get(0);
+        LocationVerifier.GeofenceEvaluation insideShuaiba = LocationVerifier.evaluateSiteBoundary(
+                29.194167, 50.032909, 20.0f,
+                shuaibaLoc.getDouble("latitude"), shuaibaLoc.getDouble("longitude"),
+                shuaibaLoc.getDouble("max_latitude"), shuaibaLoc.getDouble("max_longtitude"));
+        assertTrue("GPS inside Shuaiba bounding box must match", insideShuaiba.matched);
+        assertTrue("GPS inside Shuaiba bounding box must satisfy box check", insideShuaiba.isBoxMatch);
+
+        LocationVerifier.GeofenceEvaluation atRstWhileShuaibaSelected = LocationVerifier.evaluateSiteBoundary(
+                8.186500, 77.425500, 15.0f,
+                shuaibaLoc.getDouble("latitude"), shuaibaLoc.getDouble("longitude"),
+                shuaibaLoc.getDouble("max_latitude"), shuaibaLoc.getDouble("max_longtitude"));
+        assertFalse("GPS at RST must not match Shuaiba bounding box", atRstWhileShuaibaSelected.matched);
+
+        // Distance sorting and search filter by location_name
+        java.util.List<com.app.fourscontracting.model.domain.ProjectPickerHelper.ProjectEntry> sorted =
+                com.app.fourscontracting.model.domain.ProjectPickerHelper.buildSortedList(
+                        projectList, locations, true, 29.194167, 50.032909);
+        assertEquals("Shuaiba", sorted.get(0).getDisplayTitle());
+        assertTrue(sorted.get(0).isNearest);
+        assertEquals(1, com.app.fourscontracting.model.domain.ProjectPickerHelper.filter(sorted, "shuaiba").size());
+        assertEquals(2, com.app.fourscontracting.model.domain.ProjectPickerHelper.filter(sorted, "shaab").size());
+    }
 }

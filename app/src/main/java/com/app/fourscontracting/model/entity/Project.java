@@ -8,6 +8,7 @@ import java.util.List;
 public class Project {
     public String id;
     public String name;
+    public String locationName;
     public String breakHours;
     public int boqCount;
     public List<Boq> boqs = new ArrayList<>();
@@ -67,10 +68,17 @@ public class Project {
         return "";
     }
 
+    public String getLocationName() {
+        return locationName != null ? locationName.trim() : "";
+    }
+
     // This is what shows in the AutoCompleteTextView/Spinner dropdown
     @NonNull
     @Override
     public String toString() {
+        if (locationName != null && !locationName.trim().isEmpty()) {
+            return locationName.trim();
+        }
         if (boqs != null && !boqs.isEmpty()) {
             for (Boq b : boqs) {
                 if (b != null && b.boqName != null && !b.boqName.trim().isEmpty()) {

@@ -282,6 +282,72 @@
                 </FrameLayout>
             </LinearLayout>
 
+            <!-- Employee Auto-Search Dropdown -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_luxury_glass_input"
+                android:elevation="1dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="start|center_vertical"
+                    android:layout_marginStart="10dp"
+                    android:src="@drawable/ic_baseline_search_24"
+                    app:tint="#0077B6" />
+
+                <AutoCompleteTextView
+                    android:id="@+id/actv_search_manage_employee"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent"
+                    android:completionThreshold="1"
+                    android:dropDownHeight="240dp"
+                    android:dropDownVerticalOffset="4dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:hint="Search employee by name or ID..."
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingStart="32dp"
+                    android:paddingEnd="60dp"
+                    android:popupBackground="#FFFFFF"
+                    android:singleLine="true"
+                    android:textColor="#03045E"
+                    android:textColorHint="#64748B"
+                    android:textSize="13sp" />
+
+                <ImageView
+                    android:id="@+id/btn_clear_manage_search"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:layout_marginEnd="30dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_baseline_close_24"
+                    android:visibility="gone"
+                    app:tint="#64748B" />
+
+                <ImageView
+                    android:id="@+id/btn_dropdown_manage_search"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:layout_marginEnd="4dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:padding="7dp"
+                    android:rotation="270"
+                    android:src="@drawable/ic_baseline_arrow_back_24"
+                    app:tint="#0077B6" />
+            </FrameLayout>
+
             <!-- Hidden compatibility section tabs -->
             <LinearLayout
                 android:layout_width="match_parent"
