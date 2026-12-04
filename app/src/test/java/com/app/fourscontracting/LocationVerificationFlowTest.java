@@ -477,6 +477,100 @@ public class LocationVerificationFlowTest {
         assertTrue(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("v2.0.1", "2.0"));
         assertFalse(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("1.3", "1.10"));
         assertFalse(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("1.3", "1.3"));
+        assertFalse("HTML error response must be ignored",
+                com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("<html>502 Bad Gateway</html>", "1.3"));
+        assertFalse("Blank or garbage version string must be ignored",
+                com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion("error", "1.3"));
+        assertFalse(com.app.fourscontracting.controller.auth.MainActivity.isNewerVersion(null, "1.3"));
+    }
+
+    @Test
+    public void testAttendancePayload_preservesUuidAndMockFlag() {
+        com.app.fourscontracting.model.domain.AttendancePayload payload =
+                new com.app.fourscontracting.model.domain.AttendancePayload();
+        String firstUuid = payload.clientRequestId;
+        assertNotNull(firstUuid);
+        assertFalse(firstUuid.isEmpty());
+
+        payload.uid = "141";
+        payload.empid = "31";
+        payload.isMock = true;
+        java.util.Map<String, String> params = payload.toFormParams();
+        assertEquals(firstUuid, params.get("client_request_id"));
+        assertEquals("1", params.get("is_mock"));
+
+        payload.isMock = false;
+        assertEquals("0", payload.toFormParams().get("is_mock"));
+    }
+
+    @Test
+    public void testAttendancePayload_validateAndJsonRoundTrip() throws Exception {
+        com.app.fourscontracting.model.domain.AttendancePayload empty =
+                new com.app.fourscontracting.model.domain.AttendancePayload();
+        assertNotNull("Blank employee ID must fail validation", empty.validate());
+
+        empty.empid = "31";
+        assertNotNull("Missing locationId must fail validation", empty.validate());
+
+        empty.locationId = "16";
+        assertNotNull("Missing deptId must fail validation", empty.validate());
+
+        empty.deptId = 5;
+        assertNull("Complete payload must pass validation", empty.validate());
+
+        empty.isMock = true;
+        empty.mobileSessionId = "APP-31-12345";
+        org.json.JSONObject json = empty.toJson();
+        com.app.fourscontracting.model.domain.AttendancePayload restored =
+                com.app.fourscontracting.model.domain.AttendancePayload.fromJson(json);
+
+        assertEquals(5, restored.deptId);
+        assertTrue(restored.isMock);
+        assertEquals("APP-31-12345", restored.mobileSessionId);
+        assertEquals("16", restored.locationId);
+        assertEquals("31", restored.empid);
+        assertEquals("", com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode("12", "Verified Site"));
+        assertEquals("DF", com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode("", "DF - Site Task"));
+    }
+
+    @Test
+    public void testProjectDropdownDisplaysLocationNameWhenAvailable() throws Exception {
+        Project shuaiba = new Project("32", "Shuaiba", "0", "Shuaiba");
+        Project shaab = new Project("1", "FSCO/BCC/26/543", "30", "Shaab National Parking");
+
+        assertEquals("Shuaiba", shuaiba.toString());
+        assertEquals("Shaab National Parking", shaab.toString());
+
+        org.json.JSONObject loc32 = new org.json.JSONObject();
+        loc32.put("id", 32);
+        loc32.put("project_code", org.json.JSONObject.NULL);
+        loc32.put("location_name", "Shuaiba");
+        loc32.put("latitude", 29.193987);
+        loc32.put("longitude", 50.032729);
+
+        org.json.JSONObject loc1 = new org.json.JSONObject();
+        loc1.put("id", 1);
+        loc1.put("project_code", "FSCO/BCC/26/543");
+        loc1.put("location_name", "Shaab National Parking");
+        loc1.put("latitude", 25.2647227);
+        loc1.put("longitude", 55.2924146);
+
+        java.util.List<com.app.fourscontracting.model.domain.ProjectPickerHelper.ProjectEntry> entries =
+                com.app.fourscontracting.model.domain.ProjectPickerHelper.buildSortedList(
+                        java.util.Arrays.asList(shaab, shuaiba),
+                        java.util.Arrays.asList(loc32, loc1),
+                        true,
+                        29.1941,
+                        50.0329
+                );
+
+        assertEquals(2, entries.size());
+        assertEquals("Shuaiba", entries.get(0).getDisplayTitle());
+        assertTrue(entries.get(0).isNearest);
+        assertEquals("Shaab National Parking", entries.get(1).getDisplayTitle());
+        assertEquals("FSCO/BCC/26/543", entries.get(1).getSubtitle());
+        assertEquals(1, com.app.fourscontracting.model.domain.ProjectPickerHelper.filter(entries, "Shaab").size());
+        assertEquals(1, com.app.fourscontracting.model.domain.ProjectPickerHelper.filter(entries, "BCC").size());
     }
 
     @Test

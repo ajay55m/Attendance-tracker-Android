@@ -24,7 +24,6 @@ public class FcmMessagingService extends FirebaseMessagingService {
     @Override
     public void onNewToken(String token) {
         super.onNewToken(token);
-        Log.d("FCM_TOKEN", token);
         SharedPreferences sharedPreferences = getApplicationContext()
                 .getSharedPreferences(getString(R.string.FCM_PREF), Context.MODE_PRIVATE);
         SharedPreferences.Editor editor = sharedPreferences.edit();
@@ -42,7 +41,6 @@ public class FcmMessagingService extends FirebaseMessagingService {
                         SharedPreferences sharedPreferences = context.getApplicationContext()
                                 .getSharedPreferences(context.getString(R.string.FCM_PREF), Context.MODE_PRIVATE);
                         sharedPreferences.edit().putString(context.getString(R.string.FCM_TOKEN), token).apply();
-                        Log.d("FCM_TOKEN_FETCHED", token);
                     }
                 });
         } catch (Exception e) {
@@ -57,16 +55,16 @@ public class FcmMessagingService extends FirebaseMessagingService {
         }
         String title = remoteMessage.getNotification().getTitle();
         String message = remoteMessage.getNotification().getBody();
-        String click_action = remoteMessage.getNotification().getClickAction();
 
-        Intent intent = click_action != null ? new Intent(click_action) : new Intent(this, MainActivity.class);
+        Intent intent = new Intent(this, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        
+
+        int notifId = (int) (System.currentTimeMillis() & 0x7fffffff);
         int pendingFlags = PendingIntent.FLAG_ONE_SHOT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
         }
-        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, intent, pendingFlags);
+        PendingIntent pendingIntent = PendingIntent.getActivity(this, notifId, intent, pendingFlags);
         String channelId = "Default";
 
         NotificationCompat.Builder notificationBulider = new NotificationCompat.Builder(this, channelId);
@@ -80,11 +78,9 @@ public class FcmMessagingService extends FirebaseMessagingService {
         NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(channelId, "Default channel", NotificationManager.IMPORTANCE_DEFAULT);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                notificationManager.createNotificationChannel(channel);
-            }
+            notificationManager.createNotificationChannel(channel);
         }
-        notificationManager.notify(0,notificationBulider.build());
+        notificationManager.notify(notifId, notificationBulider.build());
         super.onMessageReceived(remoteMessage);
     }
 }

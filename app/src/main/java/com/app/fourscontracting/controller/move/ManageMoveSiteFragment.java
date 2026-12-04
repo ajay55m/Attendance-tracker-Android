@@ -536,15 +536,8 @@ public class ManageMoveSiteFragment extends Fragment
 
         String freshToken = session.issueFreshVerificationToken();
         String targetLocId = session.getLocationId();
-        String pName = session.getProjectName();
-        if (pName == null || pName.trim().isEmpty()) pName = record.getProjName();
-        String projectCode = pName;
-        if (projectCode != null && projectCode.contains(" - ")) {
-            projectCode = projectCode.split(" - ")[0].trim();
-        }
-        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
-            projectCode = "RST";
-        }
+        String projectCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
+                session.getProjectName(), record.getProjName());
 
         Intent intent = new Intent(context, LocationActivity.class);
         intent.putExtra("empid", record.getEmpId());

@@ -29,6 +29,7 @@ public class RuntimeLogger {
                 return params;
             }
         };
-        Volley.newRequestQueue(context).add(request);
+        // Shared queue avoids creating a new thread pool on every log call
+        com.app.fourscontracting.model.api.MySingleton.getmInstance(context.getApplicationContext()).addToRequestque(request);
     }
 }

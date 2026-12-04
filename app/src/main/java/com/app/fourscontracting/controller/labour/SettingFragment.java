@@ -103,6 +103,17 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         String val = user != null ? user.username : "";
         String[] val_list = UserLocalStore.parseUserInfo(val);
         uid = val_list.length > 0 ? val_list[0] : "";
+        if (!isNumeric(uid)) {
+            int smUid = new SessionManager(requireContext()).getUid();
+            if (smUid > 0) {
+                uid = String.valueOf(smUid);
+            } else {
+                String storedUid = userLocalStore.getUid();
+                if (!TextUtils.isEmpty(storedUid)) {
+                    uid = storedUid;
+                }
+            }
+        }
         projId = userLocalStore.getLoggedInUserProjectID();
 
         tvLocation = view.findViewById(R.id.tv_labour_location);
@@ -165,6 +176,15 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
             return true;
         } catch (NumberFormatException e) {
             return false;
+        }
+    }
+
+    private static int parseSafeInt(String value) {
+        if (value == null) return 0;
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return 0;
         }
     }
 
@@ -665,9 +685,9 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
                         adapter.setItems(new ArrayList<>());
 
                         String userFriendlyMsg = message;
-                        boolean isMissingDept = message != null && (message.contains("Missing Dept")
-                                || message.contains("Missing Dept ID")
-                                || message.toLowerCase().contains("missing"));
+                        boolean isMissingDept = TextUtils.isEmpty(requestedDeptId)
+                                || (message != null && (message.contains("Missing Dept") || message.contains("Missing Dept ID"))
+                                        && !message.contains("Location ID"));
                         if (isMissingDept) {
                             userFriendlyMsg = "Select a department to view workers";
                         } else {
@@ -694,8 +714,13 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
                 emptyContainer.setOnClickListener(null);
                 emptyContainer.setVisibility(View.VISIBLE);
             }
-            if (tvEmpty != null)
-                tvEmpty.setText("No workers found for this location");
+            if (tvEmpty != null) {
+                int activeOrDone = parseSafeInt(tvInCount != null ? tvInCount.getText().toString() : "0")
+                        + parseSafeInt(tvOutCount != null ? tvOutCount.getText().toString() : "0");
+                tvEmpty.setText(activeOrDone > 0
+                        ? "All workers for this department are already marked in Manage Attendance"
+                        : "No workers found for this location");
+            }
             return;
         }
 
@@ -756,19 +781,10 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
 
         String freshToken = session.issueFreshVerificationToken();
         String targetLocId = session.getLocationId();
-        String pName = getResolvedSiteName();
-        String boqName = session.getBoqName();
-        if (!TextUtils.isEmpty(boqName)) {
-            pName = boqName;
-        } else if (pName != null && pName.contains(" - ")) {
-            pName = pName.split(" - ")[0].trim();
-        }
-        if (pName == null || pName.isEmpty() || "Verified Site".equalsIgnoreCase(pName)
-                || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pName)) {
-            pName = "RST";
-        }
-        if (targetLocId == null || targetLocId.isEmpty() || "0".equals(targetLocId)) {
-            targetLocId = "12";
+        String pName = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
+                session.getBoqName(), getResolvedSiteName());
+        if (targetLocId == null || "0".equals(targetLocId.trim())) {
+            targetLocId = "";
         }
 
         int effUid = 0;
@@ -782,7 +798,6 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         int effDept = 0;
         try { effDept = Integer.parseInt(selectedDeptId); } catch (Exception ignored) {}
         if (effDept <= 0) effDept = new com.app.fourscontracting.model.session.SessionManager(requireContext()).getDeptId();
-        if (effDept <= 0) effDept = 5;
 
         Intent intent = new Intent(requireContext(), LocationActivity.class);
         intent.putExtra("empid", item.getId());

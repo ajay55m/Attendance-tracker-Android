@@ -44,6 +44,13 @@ public final class ProjectPickerHelper {
                 return task;
             }
             String title = getDisplayTitle();
+            if (project.locationName != null && !project.locationName.isEmpty()
+                    && !"null".equalsIgnoreCase(project.locationName.trim())
+                    && project.name != null && !project.name.isEmpty()
+                    && !"null".equalsIgnoreCase(project.name.trim())
+                    && !project.name.equalsIgnoreCase(title)) {
+                return project.name;
+            }
             if (project.name != null && !project.name.isEmpty()
                     && !"null".equalsIgnoreCase(project.name.trim())
                     && !project.name.equalsIgnoreCase(title)) {

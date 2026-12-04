@@ -38,6 +38,10 @@ public final class SessionPrefs {
     private static final String KEY_SELF_CLOCKED_OUT = "self_clocked_out_today";
     private static final String KEY_SELF_STATUS_TIME = "self_status_checked_at";
     private static final String KEY_ACTIVE_MANAGE_COUNT = "active_manage_workers_count";
+    private static final String KEY_SITE_LAT = "verified_site_lat";
+    private static final String KEY_SITE_LON = "verified_site_lon";
+    private static final String KEY_SITE_MAX_LAT = "verified_site_max_lat";
+    private static final String KEY_SITE_MAX_LON = "verified_site_max_lon";
     public static final long PROJECT_CACHE_MS = 30L * 60 * 1000; // 30 minutes
     public static final long RECENT_GPS_MAX_AGE_MS = 2L * 60 * 1000; // 2 minutes
 
@@ -143,7 +147,7 @@ public final class SessionPrefs {
                 ? locationId.trim()
                 : getProjectId();
         if (TextUtils.isEmpty(validId)) {
-            validId = "1";
+            validId = "";
         }
         prefs.edit()
                 .putString(KEY_TOKEN, secureToken != null ? secureToken : "")
@@ -190,8 +194,8 @@ public final class SessionPrefs {
                 org.json.JSONObject o = new org.json.JSONObject();
                 o.put("id", p.id != null ? p.id : "");
                 o.put("name", p.name != null ? p.name : "");
-                o.put("location_name", p.locationName != null ? p.locationName : "");
                 o.put("break_hours", p.breakHours != null ? p.breakHours : "");
+                o.put("location_name", p.locationName != null ? p.locationName : "");
                 o.put("boq_count", p.boqCount);
                 if (p.boqs != null && !p.boqs.isEmpty()) {
                     org.json.JSONArray bArr = new org.json.JSONArray();
@@ -254,8 +258,11 @@ public final class SessionPrefs {
                     if (isStaleLegacyProject(name) || isStaleLegacyProject(locName)) hadStale = true;
                     continue;
                 }
-                Project p = new Project(o.optString("id", ""), checkName, o.optString("break_hours", ""));
-                p.locationName = locName;
+                Project p = new Project(
+                        o.optString("id", ""),
+                        checkName,
+                        o.optString("break_hours", ""),
+                        locName);
                 p.boqCount = o.optInt("boq_count", 0);
                 org.json.JSONArray bArr = o.optJSONArray("boqs");
                 if (bArr != null) {
@@ -367,5 +374,32 @@ public final class SessionPrefs {
 
     public int getActiveManageCount() {
         return Math.max(0, prefs.getInt(KEY_ACTIVE_MANAGE_COUNT, 0));
+    }
+
+    public void saveVerifiedSiteBoundary(double lat, double lon, double maxLat, double maxLon) {
+        if (Double.isNaN(lat) || Double.isNaN(lon) || (lat == 0.0 && lon == 0.0)) return;
+        prefs.edit()
+                .putString(KEY_SITE_LAT, String.valueOf(lat))
+                .putString(KEY_SITE_LON, String.valueOf(lon))
+                .putString(KEY_SITE_MAX_LAT, String.valueOf(maxLat))
+                .putString(KEY_SITE_MAX_LON, String.valueOf(maxLon))
+                .apply();
+    }
+
+    /** Returns [lat, lon, maxLat, maxLon] for the currently verified site, or null if unset. */
+    public double[] getVerifiedSiteBoundary() {
+        try {
+            String latStr = prefs.getString(KEY_SITE_LAT, "");
+            String lonStr = prefs.getString(KEY_SITE_LON, "");
+            if (TextUtils.isEmpty(latStr) || TextUtils.isEmpty(lonStr)) return null;
+            double lat = Double.parseDouble(latStr);
+            double lon = Double.parseDouble(lonStr);
+            if (lat == 0.0 && lon == 0.0) return null;
+            double maxLat = Double.parseDouble(prefs.getString(KEY_SITE_MAX_LAT, "0.0"));
+            double maxLon = Double.parseDouble(prefs.getString(KEY_SITE_MAX_LON, "0.0"));
+            return new double[]{lat, lon, maxLat, maxLon};
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 }

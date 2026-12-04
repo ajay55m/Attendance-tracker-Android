@@ -72,7 +72,10 @@ public class ManageAttendanceApi {
             builder.appendQueryParameter("mode", "manage");
         } else {
             int sEmpId = session.getEmpId();
-            if (sEmpId <= 0) sEmpId = 31;
+            if (sEmpId <= 0) {
+                if (callback != null) callback.onError("Employee ID missing. Please log in again.");
+                return;
+            }
             builder.appendQueryParameter("empid", String.valueOf(sEmpId));
             int sDeptId = session.getDeptId();
             if (sDeptId > 0) {
