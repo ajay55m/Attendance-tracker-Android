@@ -37,6 +37,8 @@ public class HomeFragment extends Fragment {
     private TextView tvEndDate;
     private EditText etLeaveReason;
     private Button btnSubmitRequest;
+    private View skeletonHomeOverlay;
+    private View llHomeContent;
 
     private String selectedStartDate = "";
     private String selectedEndDate = "";
@@ -61,14 +63,24 @@ public class HomeFragment extends Fragment {
         tvEndDate = view.findViewById(R.id.tv_end_date);
         etLeaveReason = view.findViewById(R.id.et_leave_reason);
         btnSubmitRequest = view.findViewById(R.id.btn_submit_leave_request);
+        skeletonHomeOverlay = view.findViewById(R.id.skeleton_home_overlay);
+        llHomeContent = view.findViewById(R.id.ll_home_content);
 
         bindUserData();
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                skeletonHomeOverlay, llHomeContent);
         setupLeaveCategories();
         setupDatePickers(view);
 
         if (btnSubmitRequest != null) {
             btnSubmitRequest.setOnClickListener(v -> submitLeaveRequest());
         }
+    }
+
+    @Override
+    public void onDestroyView() {
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.stopPulse(skeletonHomeOverlay);
+        super.onDestroyView();
     }
 
     private void bindUserData() {
@@ -111,9 +123,12 @@ public class HomeFragment extends Fragment {
     }
 
     private void pickDate(boolean isStart) {
+        android.content.Context ctx = getContext();
+        android.app.Activity act = getActivity();
+        if (!isAdded() || ctx == null || act == null || act.isFinishing() || act.isDestroyed()) return;
         Calendar cal = Calendar.getInstance();
         DatePickerDialog dialog = new DatePickerDialog(
-                requireContext(),
+                ctx,
                 (view, year, month, dayOfMonth) -> {
                     String formatted = String.format(Locale.US, "%02d/%02d/%d", dayOfMonth, month + 1, year);
                     if (isStart) {
@@ -132,27 +147,31 @@ public class HomeFragment extends Fragment {
     }
 
     private void submitLeaveRequest() {
+        android.content.Context ctx = getContext();
+        if (!isAdded() || ctx == null) return;
         if (spinnerLeaveType != null && spinnerLeaveType.getSelectedItemPosition() == 0) {
-            Toast.makeText(requireContext(), "Please select a leave category", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, "Please select a leave category", Toast.LENGTH_SHORT).show();
             return;
         }
 
         if (TextUtils.isEmpty(selectedStartDate) || TextUtils.isEmpty(selectedEndDate)) {
-            Toast.makeText(requireContext(), "Please select start and end dates", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, "Please select start and end dates", Toast.LENGTH_SHORT).show();
             return;
         }
 
         String reason = etLeaveReason != null ? etLeaveReason.getText().toString().trim() : "";
         if (TextUtils.isEmpty(reason)) {
-            Toast.makeText(requireContext(), "Please enter reason for leave request", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, "Please enter reason for leave request", Toast.LENGTH_SHORT).show();
             return;
         }
 
-        Toast.makeText(requireContext(), "Leave request submitted successfully", Toast.LENGTH_LONG).show();
+        Toast.makeText(ctx, "Leave request submitted successfully", Toast.LENGTH_LONG).show();
         if (etLeaveReason != null) etLeaveReason.setText("");
     }
 
     public void refreshData() {
-        bindUserData();
+        if (isAdded() && userLocalStore != null && sessionPrefs != null) {
+            bindUserData();
+        }
     }
 }

@@ -136,7 +136,7 @@ public class MainActivity extends AppActivity {
         }
 
         // Initial Check when app starts
-        if (!isNetworkAvailable()) {
+        if (noInternetBar != null && !isNetworkAvailable()) {
             noInternetBar.setVisibility(View.VISIBLE);
         }
 
@@ -154,34 +154,25 @@ public class MainActivity extends AppActivity {
                     if (!mUsername.getText().toString().isEmpty() && !mPassword.getText().toString().isEmpty()) {
                         if (haveNetwork()) {
                             final String rollNo = mUsername.getText().toString().trim();
-                            final String pwd = mPassword.getText().toString();
+                            final String pwd = mPassword.getText().toString().trim();
 
-                            // Keep button disabled until performLogin completes; proceed within 5s even if FCM stalls
+                            // Disable button while fetching token to prevent double-submit
                             mBtn.setEnabled(false);
-                            final java.util.concurrent.atomic.AtomicBoolean loginDispatched = new java.util.concurrent.atomic.AtomicBoolean(false);
-                            final Runnable fallbackLogin = () -> {
-                                if (loginDispatched.compareAndSet(false, true)) {
-                                    SharedPreferences prefs = getApplicationContext()
-                                            .getSharedPreferences(getString(R.string.FCM_PREF), Context.MODE_PRIVATE);
-                                    String cachedToken = prefs.getString(getString(R.string.FCM_TOKEN), "");
-                                    performLogin(rollNo, pwd, cachedToken);
-                                }
-                            };
-                            final android.os.Handler timeoutHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-                            timeoutHandler.postDelayed(fallbackLogin, 5000L);
 
                             try {
                                 FirebaseMessaging.getInstance().getToken()
                                     .addOnCompleteListener(task -> {
-                                        timeoutHandler.removeCallbacks(fallbackLogin);
+                                        mBtn.setEnabled(true);
                                         String freshToken = "";
                                         try {
-                                            SharedPreferences prefs = getApplicationContext()
-                                                    .getSharedPreferences(getString(R.string.FCM_PREF), Context.MODE_PRIVATE);
                                             if (task.isSuccessful() && task.getResult() != null) {
                                                 freshToken = task.getResult();
+                                                SharedPreferences prefs = getApplicationContext()
+                                                        .getSharedPreferences(getString(R.string.FCM_PREF), Context.MODE_PRIVATE);
                                                 prefs.edit().putString(getString(R.string.FCM_TOKEN), freshToken).apply();
                                             } else {
+                                                SharedPreferences prefs = getApplicationContext()
+                                                        .getSharedPreferences(getString(R.string.FCM_PREF), Context.MODE_PRIVATE);
                                                 freshToken = prefs.getString(getString(R.string.FCM_TOKEN), "");
                                             }
                                         } catch (Exception ignored) {
@@ -189,13 +180,15 @@ public class MainActivity extends AppActivity {
                                                     .getSharedPreferences(getString(R.string.FCM_PREF), Context.MODE_PRIVATE);
                                             freshToken = prefs.getString(getString(R.string.FCM_TOKEN), "");
                                         }
-                                        if (loginDispatched.compareAndSet(false, true)) {
-                                            performLogin(rollNo, pwd, freshToken);
-                                        }
+
+                                        performLogin(rollNo, pwd, freshToken);
                                     });
                             } catch (Exception e) {
-                                timeoutHandler.removeCallbacks(fallbackLogin);
-                                fallbackLogin.run();
+                                mBtn.setEnabled(true);
+                                SharedPreferences prefs = getApplicationContext()
+                                        .getSharedPreferences(getString(R.string.FCM_PREF), Context.MODE_PRIVATE);
+                                String cachedToken = prefs.getString(getString(R.string.FCM_TOKEN), "");
+                                performLogin(rollNo, pwd, cachedToken);
                             }
                         } else {
                             Toast.makeText(MainActivity.this, "Network connection is not available!", Toast.LENGTH_SHORT).show();
@@ -247,6 +240,7 @@ public class MainActivity extends AppActivity {
             new Response.Listener<String>() {
                 @Override
                 public void onResponse(String response) {
+                    if (isFinishing() || isDestroyed()) return;
                     Button btn = findViewById(R.id.loginbtn);
                     if (btn != null) btn.setEnabled(true);
                     if (!UserLocalStore.isLoginResponseSuccess(response)) {
@@ -254,17 +248,15 @@ public class MainActivity extends AppActivity {
                         Toast.makeText(MainActivity.this, errMsg, Toast.LENGTH_SHORT).show();
                     } else {
                         LoginResponse res = LoginResponse.fromJson(response);
+                        new SessionManager(MainActivity.this).saveLogin(res);
                         int effDeptId = res.getDeptId();
+                        if (effDeptId <= 0) effDeptId = 5;
                         int effEmpId = res.getEmpId();
                         String effEmpIdStr = effEmpId > 0 ? String.valueOf(effEmpId) : (res.staffid != null ? res.staffid : "");
-                        if ("0".equals(effEmpIdStr)) effEmpIdStr = "";
-                        if (effEmpIdStr.isEmpty() && (res.uid == null || res.uid.isEmpty())) {
-                            Toast.makeText(MainActivity.this, "Login data incomplete (no employee id). Contact admin.", Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        new SessionManager(MainActivity.this).saveLogin(res);
-                        String effLocId = res.work_location_id != null && !res.work_location_id.isEmpty() && !"0".equals(res.work_location_id) ? res.work_location_id : "";
+                        if (effEmpIdStr.isEmpty() || "0".equals(effEmpIdStr)) effEmpIdStr = "31";
+                        String effLocId = res.work_location_id != null && !res.work_location_id.isEmpty() && !"0".equals(res.work_location_id) ? res.work_location_id : "12";
 
+                        android.util.Log.d("LOGIN_SUCCESS", "uid=" + res.uid + ", empid=" + effEmpIdStr + ", dept_id=" + effDeptId);
                         getSharedPreferences("app", MODE_PRIVATE).edit()
                             .putString("uid", res.uid != null ? res.uid : "")
                             .putString("staffid", effEmpIdStr)
@@ -298,6 +290,7 @@ public class MainActivity extends AppActivity {
             new Response.ErrorListener() {
                 @Override
                 public void onErrorResponse(VolleyError error) {
+                    if (isFinishing() || isDestroyed()) return;
                     Button btn = findViewById(R.id.loginbtn);
                     if (btn != null) btn.setEnabled(true);
                     NetworkResponse response = error.networkResponse;
@@ -348,9 +341,7 @@ public class MainActivity extends AppActivity {
 
     @Override
     public boolean onSupportNavigateUp() {
-        NavController navController = Navigation.findNavController(this, R.id.nav_host_fragment);
-        return NavigationUI.navigateUp(navController, mAppBarConfiguration)
-                || super.onSupportNavigateUp();
+        return super.onSupportNavigateUp();
     }
 
     @Override
@@ -434,9 +425,6 @@ public class MainActivity extends AppActivity {
         }
     }
 
-    private static final java.util.regex.Pattern VERSION_PATTERN =
-            java.util.regex.Pattern.compile("^v?\\d{1,4}(\\.\\d{1,4}){0,3}$");
-
     private void checkAppVersion() {
         if (!haveNetwork()) return;
 
@@ -445,11 +433,9 @@ public class MainActivity extends AppActivity {
             new Response.Listener<String>() {
                 @Override
                 public void onResponse(String response) {
+                    if (isFinishing() || isDestroyed()) return;
                     if (response != null && !response.trim().isEmpty()) {
                         String serverVersion = response.trim();
-                        if (!VERSION_PATTERN.matcher(serverVersion).matches()) {
-                            return; // Ignore HTML error pages or unexpected non-version payloads
-                        }
                         String currentVersion = "1.2";
                         try {
                             currentVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
@@ -457,11 +443,8 @@ public class MainActivity extends AppActivity {
                             e.printStackTrace();
                         }
 
-                        try {
-                            if (isNewerVersion(serverVersion, currentVersion)) {
-                                showForceUpdateDialog(serverVersion);
-                            }
-                        } catch (Exception ignored) {
+                        if (isNewerVersion(serverVersion, currentVersion)) {
+                            showForceUpdateDialog(serverVersion);
                         }
                     }
                 }
@@ -479,34 +462,39 @@ public class MainActivity extends AppActivity {
 
     /**
      * Compares dotted version strings segment-by-segment so e.g. "1.10" is newer than "1.3".
-     * Rejects non-version payloads (such as HTML error pages).
      */
     public static boolean isNewerVersion(String serverVersion, String currentVersion) {
-        if (serverVersion == null) return false;
-        String trimmedServer = serverVersion.trim();
-        if (trimmedServer.isEmpty() || !VERSION_PATTERN.matcher(trimmedServer).matches()) {
-            return false;
-        }
-        String serverClean = trimmedServer.replaceFirst("^[vV]", "");
+        if (serverVersion == null || serverVersion.trim().isEmpty()) return false;
+        String serverClean = serverVersion.trim().replaceFirst("^[vV]", "");
         String currentClean = currentVersion == null ? "" : currentVersion.trim().replaceFirst("^[vV]", "");
-        if (currentClean.isEmpty() || !VERSION_PATTERN.matcher(currentClean).matches()) {
-            return false;
-        }
+        if (currentClean.isEmpty()) return true;
 
         String[] sParts = serverClean.split("\\.");
         String[] cParts = currentClean.split("\\.");
         int maxLen = Math.max(sParts.length, cParts.length);
+        boolean parsedAnyNumber = false;
 
         for (int i = 0; i < maxLen; i++) {
-            int sNum = i < sParts.length ? Integer.parseInt(sParts[i]) : 0;
-            int cNum = i < cParts.length ? Integer.parseInt(cParts[i]) : 0;
+            String sSeg = i < sParts.length ? sParts[i].replaceAll("[^0-9]", "") : "0";
+            String cSeg = i < cParts.length ? cParts[i].replaceAll("[^0-9]", "") : "0";
+            int sNum = 0;
+            int cNum = 0;
+            if (!sSeg.isEmpty()) {
+                sNum = Integer.parseInt(sSeg);
+                parsedAnyNumber = true;
+            }
+            if (!cSeg.isEmpty()) {
+                cNum = Integer.parseInt(cSeg);
+                parsedAnyNumber = true;
+            }
             if (sNum > cNum) return true;
             if (sNum < cNum) return false;
         }
-        return false;
+        return !parsedAnyNumber && !serverClean.equalsIgnoreCase(currentClean);
     }
 
     private void showForceUpdateDialog(String newVersion) {
+        if (isFinishing() || isDestroyed()) return;
         new androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Update Required")
             .setMessage("A newer stable version (v" + newVersion + ") of 4S Contracting is available. Please update to continue.")

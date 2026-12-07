@@ -35,6 +35,8 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.BitmapFactory;
 import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.os.Build;
@@ -63,10 +65,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 
-public class LocationActivity extends AppActivity {
+public class LocationActivity extends AppActivity implements LocationListener {
     private static final int CAMERA_REQUEST = 1888;
     private static final int MY_CAMERA_REQUEST_CODE = 100;
-    private static final int REQUEST_LOCATION = 101;
+    private static final int REQUEST_LOCATION = 101; 
     private android.app.AlertDialog timeDialog;
     String app_server_url = com.app.fourscontracting.model.api.ApiConfig.MULTI_SAVE_TIME_IN;
     String userid, projectid;
@@ -75,6 +77,7 @@ public class LocationActivity extends AppActivity {
     /* access modifiers changed from: private */
     public String imagepath;
     LoadingManager loadingManager;
+    LocationManager locationManager;
     int minute;
     Button timeButton;
     UserLocalStore userLocalStore;
@@ -88,16 +91,24 @@ public class LocationActivity extends AppActivity {
     private double punchLat = Double.NaN;
     private double punchLng = Double.NaN;
     private long punchGpsTimeMs = 0L;
-    private boolean punchIsMock = false;
     private String moveId = "";
     private String attendId = "";
     private float punchAccuracy = -1f;
     private int incomingDeptId = 0;
     private String attendDate = "";
     private String currentPhotoPath = "";
-    private final java.util.concurrent.atomic.AtomicBoolean isSubmittingPunch = new java.util.concurrent.atomic.AtomicBoolean(false);
-    private com.app.fourscontracting.model.domain.AttendancePayload pendingPayload = null;
     private com.app.fourscontracting.controller.location.AttendanceViewModel attendanceViewModel;
+    private final Handler cameraLaunchHandler = new Handler(android.os.Looper.getMainLooper());
+    private final Runnable cameraLaunchRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isFinishing() && !isDestroyed()) {
+                if (AppPermissions.ensureOrGuide(LocationActivity.this, true, false)) {
+                    launchCameraCapture();
+                }
+            }
+        }
+    };
 
     @Override
     protected void onSaveInstanceState(@androidx.annotation.NonNull Bundle outState) {
@@ -345,12 +356,14 @@ public class LocationActivity extends AppActivity {
         preWarmGpsLocation(sessionPrefs);
 
         Button savebtnTextSetter = (Button) findViewById(R.id.saveattendance);
-        if ("OUT".equals(attendanceType)) {
-            savebtnTextSetter.setText("SUBMIT CHECK-OUT");
-            savebtnTextSetter.setBackgroundColor(Color.RED);
-        } else {
-            savebtnTextSetter.setText("SUBMIT CHECK-IN");
-            savebtnTextSetter.setBackgroundColor(Color.parseColor("#0EA5E9"));
+        if (savebtnTextSetter != null) {
+            if ("OUT".equals(attendanceType)) {
+                savebtnTextSetter.setText("SUBMIT CHECK-OUT");
+                savebtnTextSetter.setBackgroundColor(Color.RED);
+            } else {
+                savebtnTextSetter.setText("SUBMIT CHECK-IN");
+                savebtnTextSetter.setBackgroundColor(Color.parseColor("#0EA5E9"));
+            }
         }
 
         TextView tvHeaderStatusBadge = findViewById(R.id.tv_header_status_badge);
@@ -384,7 +397,7 @@ public class LocationActivity extends AppActivity {
             try {
                 byte[] decodedString = Base64.decode(imagepath, Base64.DEFAULT);
                 Bitmap decodedByte = BitmapFactory.decodeByteArray(decodedString, 0, decodedString.length);
-                if (decodedByte != null) {
+                if (decodedByte != null && this.imageView1 != null) {
                     this.imageView1.setImageBitmap(decodedByte);
                     Button savebtn = (Button) findViewById(R.id.saveattendance);
                     if (savebtn != null) {
@@ -395,26 +408,21 @@ public class LocationActivity extends AppActivity {
                 e.printStackTrace();
             }
         }
-        ((ImageButton) findViewById(R.id.button1)).setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                if (!AppPermissions.ensureOrGuide(LocationActivity.this, true, false)) {
-                    return;
+        View captureBtn = findViewById(R.id.button1);
+        if (captureBtn != null) {
+            captureBtn.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (!AppPermissions.ensureOrGuide(LocationActivity.this, true, false)) {
+                        return;
+                    }
+                    launchCameraCapture();
                 }
-                launchCameraCapture();
-            }
-        });
+            });
+        }
 
         if (savedInstanceState == null && (imagepath == null || imagepath.isEmpty())) {
-            new Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    if (!isFinishing() && !isDestroyed()) {
-                        if (AppPermissions.ensureOrGuide(LocationActivity.this, true, false)) {
-                            launchCameraCapture();
-                        }
-                    }
-                }
-            }, 300);
+            cameraLaunchHandler.removeCallbacks(cameraLaunchRunnable);
+            cameraLaunchHandler.postDelayed(cameraLaunchRunnable, 300);
         }
         UserLocalStore userLocalStore2 = new UserLocalStore(this);
         this.userLocalStore = userLocalStore2;
@@ -439,169 +447,146 @@ public class LocationActivity extends AppActivity {
 
         // getSupportActionBar().setBackgroundDrawable(new ColorDrawable(Color.parseColor("#16A116")));
         this.timeButton = (Button) findViewById(R.id.timeButton);
-        this.timeButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Toast.makeText(LocationActivity.this, "Time is locked to the present live time.", Toast.LENGTH_SHORT).show();
-            }
-        });
         Calendar calender = Calendar.getInstance();
         LocationActivity.this.hour = calender.get(Calendar.HOUR_OF_DAY);
         LocationActivity.this.minute = calender.get(Calendar.MINUTE);
         java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("hh:mm a", Locale.getDefault());
-        this.timeButton.setText(sdf.format(calender.getTime()));
-
-        ((Button) findViewById(R.id.saveattendance)).setOnClickListener(new View.OnClickListener() {
-            public void onClick(View view) {
-                // Double check Auto Time Lock
-                int autoTime = 0;
-                try {
-                    autoTime = android.provider.Settings.Global.getInt(getContentResolver(), android.provider.Settings.Global.AUTO_TIME);
-                } catch (Exception e) {
-                    autoTime = 0;
+        if (this.timeButton != null) {
+            this.timeButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Toast.makeText(LocationActivity.this, "Time is locked to the present live time.", Toast.LENGTH_SHORT).show();
                 }
+            });
+            this.timeButton.setText(sdf.format(calender.getTime()));
+        }
 
-                if (autoTime == 0) {
-                    Toast.makeText(LocationActivity.this, AppMessages.AUTO_TIME_REQUIRED, Toast.LENGTH_LONG).show();
-                    return;
-                }
+        Button saveAttendanceBtn = (Button) findViewById(R.id.saveattendance);
+        if (saveAttendanceBtn != null) {
+            saveAttendanceBtn.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View view) {
+                    // Double check Auto Time Lock
+                    int autoTime = 0;
+                    try {
+                        autoTime = android.provider.Settings.Global.getInt(getContentResolver(), android.provider.Settings.Global.AUTO_TIME);
+                    } catch (Exception e) {
+                        autoTime = 0;
+                    }
 
-                if ("OUT".equalsIgnoreCase(attendanceType) && !android.text.TextUtils.isEmpty(attendDate)
-                        && com.app.fourscontracting.model.entity.AttendanceRecordModel.isDateBeforeToday(attendDate)) {
-                    Toast.makeText(LocationActivity.this, "Check-out restricted: Cannot check out an attendance from a previous date (" + attendDate + "). Check-out must be completed on the same date as check-in.", Toast.LENGTH_LONG).show();
-                    finish();
-                    return;
-                }
+                    if (autoTime == 0) {
+                        Toast.makeText(LocationActivity.this, AppMessages.AUTO_TIME_REQUIRED, Toast.LENGTH_LONG).show();
+                        return;
+                    }
 
-                if (!AppPermissions.ensureOrGuide(LocationActivity.this, true, true)) {
-                    return;
-                }
+                    if ("OUT".equalsIgnoreCase(attendanceType) && !android.text.TextUtils.isEmpty(attendDate)
+                            && com.app.fourscontracting.model.entity.AttendanceRecordModel.isDateBeforeToday(attendDate)) {
+                        Toast.makeText(LocationActivity.this, "Check-out restricted: Cannot check out an attendance from a previous date (" + attendDate + "). Check-out must be completed on the same date as check-in.", Toast.LENGTH_LONG).show();
+                        finish();
+                        return;
+                    }
 
-                if (!LocationHelper.isGpsEnabled(LocationActivity.this)) {
-                    LocationHelper.checkAndPromptLocationSettings(LocationActivity.this, new LocationHelper.LocationSettingsCallback() {
+                    if (!AppPermissions.ensureOrGuide(LocationActivity.this, true, true)) {
+                        return;
+                    }
+
+                    if (!LocationHelper.isGpsEnabled(LocationActivity.this)) {
+                        LocationHelper.checkAndPromptLocationSettings(LocationActivity.this, new LocationHelper.LocationSettingsCallback() {
+                            @Override
+                            public void onLocationSettingsEnabled() {
+                                if (!isFinishing() && !isDestroyed()) {
+                                    View btn = findViewById(R.id.saveattendance);
+                                    if (btn != null) btn.performClick();
+                                }
+                            }
+
+                            @Override
+                            public void onLocationSettingsFailed(String reason) {
+                                if (!isFinishing() && !isDestroyed()) {
+                                    Toast.makeText(LocationActivity.this, AppMessages.GPS_REQUIRED_SAVE, Toast.LENGTH_SHORT).show();
+                                }
+                            }
+                        });
+                        return;
+                    }
+
+                    if (LocationActivity.this.loadingManager != null) {
+                        LocationActivity.this.loadingManager.showLoading(LocationActivity.this);
+                    }
+
+                    final View saveBtnView = findViewById(R.id.saveattendance);
+                    if (saveBtnView != null) saveBtnView.setEnabled(false);
+
+                    final String currentUserId = (employeeId != null && !employeeId.isEmpty()) ? employeeId : ((managerUid != null && !managerUid.isEmpty()) ? managerUid : uid);
+                    RuntimeLogger.log(LocationActivity.this, currentUserId, "INFO", "Attendance", "User initiated attendance check-" + attendanceType + " for project: " + projname);
+
+                    // Fast-path: use pre-warmed or recent verified GPS (< 2 min old) for instant submit
+                    long nowMs = System.currentTimeMillis();
+                    if (SessionPrefs.isAcceptableCachedGpsFix(punchLat, punchLng, punchAccuracy, punchGpsTimeMs, nowMs, SessionPrefs.RECENT_GPS_MAX_AGE_MS)) {
+                        submitAttendanceViaViewModel(uid, projname, currentUserId, punchGpsTimeMs);
+                        return;
+                    }
+                    double[] cachedFix = new SessionPrefs(LocationActivity.this).getRecentGpsIfFresh(SessionPrefs.RECENT_GPS_MAX_AGE_MS);
+                    if (cachedFix != null) {
+                        punchLat = cachedFix[0];
+                        punchLng = cachedFix[1];
+                        punchAccuracy = (float) cachedFix[2];
+                        punchGpsTimeMs = (long) cachedFix[3];
+                        submitAttendanceViaViewModel(uid, projname, currentUserId, punchGpsTimeMs);
+                        return;
+                    }
+
+                    // Fallback to fresh GPS fetch if no recent fix is available
+                    new LocationHelper().getCurrentLocation(LocationActivity.this, 8000, new LocationHelper.LocationCallback() {
                         @Override
-                        public void onLocationSettingsEnabled() {
-                            findViewById(R.id.saveattendance).performClick();
+                        public void onSuccess(Location location) {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (location != null && location.getAccuracy() > 200f) {
+                                if (LocationActivity.this.loadingManager != null) {
+                                    LocationActivity.this.loadingManager.hideLoading();
+                                }
+                                if (saveBtnView != null) saveBtnView.setEnabled(true);
+                                Toast.makeText(LocationActivity.this, "Move outdoors, GPS weak (" + (int) location.getAccuracy() + "m > 200m)", Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            if (location != null) {
+                                punchLat = location.getLatitude();
+                                punchLng = location.getLongitude();
+                                punchAccuracy = location.getAccuracy();
+                                punchGpsTimeMs = location.getTime() > 0L ? location.getTime() : System.currentTimeMillis();
+                                new SessionPrefs(LocationActivity.this).saveLastKnownGps(punchLat, punchLng, punchAccuracy, punchGpsTimeMs);
+                                submitAttendanceViaViewModel(uid, projname, currentUserId, punchGpsTimeMs);
+                            } else {
+                                submitAttendanceViaViewModel(uid, projname, currentUserId, System.currentTimeMillis());
+                            }
                         }
 
                         @Override
-                        public void onLocationSettingsFailed(String reason) {
-                            Toast.makeText(LocationActivity.this, AppMessages.GPS_REQUIRED_SAVE, Toast.LENGTH_SHORT).show();
+                        public void onError(String message) {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (saveBtnView != null) saveBtnView.setEnabled(true);
+                            if (!Double.isNaN(punchLat) && !Double.isNaN(punchLng)) {
+                                submitAttendanceViaViewModel(uid, projname, currentUserId, System.currentTimeMillis());
+                            } else {
+                                if (LocationActivity.this.loadingManager != null) {
+                                    LocationActivity.this.loadingManager.hideLoading();
+                                }
+                                Toast.makeText(LocationActivity.this, AppMessages.GPS_REQUIRED_SAVE, Toast.LENGTH_LONG).show();
+                            }
                         }
                     });
-                    return;
                 }
+            });
+        }
 
-                if (LocationActivity.this.punchIsMock) {
-                    Toast.makeText(LocationActivity.this, AppMessages.GPS_MOCK, Toast.LENGTH_LONG).show();
-                    return;
+        View backBtnView = findViewById(R.id.backBtn);
+        if (backBtnView != null) {
+            backBtnView.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    finish();
                 }
-
-                if (!isSubmittingPunch.compareAndSet(false, true)) {
-                    return;
-                }
-
-                if (LocationActivity.this.loadingManager != null) {
-                    LocationActivity.this.loadingManager.showLoading(LocationActivity.this);
-                }
-
-                final View saveBtnView = findViewById(R.id.saveattendance);
-                if (saveBtnView != null) saveBtnView.setEnabled(false);
-
-                final String currentUserId = (employeeId != null && !employeeId.isEmpty()) ? employeeId : ((managerUid != null && !managerUid.isEmpty()) ? managerUid : uid);
-                RuntimeLogger.log(LocationActivity.this, currentUserId, "INFO", "Attendance", "User initiated attendance check-" + attendanceType + " for project: " + projname);
-
-                // Fast-path: use pre-warmed or recent verified GPS (< 2 min old) if still inside verified site
-                long nowMs = System.currentTimeMillis();
-                if (SessionPrefs.isAcceptableCachedGpsFix(punchLat, punchLng, punchAccuracy, punchGpsTimeMs, nowMs, SessionPrefs.RECENT_GPS_MAX_AGE_MS)) {
-                    if (isWithinVerifiedSiteOrUnset(punchLat, punchLng, punchAccuracy)) {
-                        submitAttendanceViaViewModel(uid, projname, currentUserId, punchGpsTimeMs);
-                        return;
-                    }
-                    // Cached/pre-warm fix was outside site — reset so fresh GPS fix is fetched
-                    punchLat = Double.NaN;
-                    punchLng = Double.NaN;
-                }
-                double[] cachedFix = new SessionPrefs(LocationActivity.this).getRecentGpsIfFresh(SessionPrefs.RECENT_GPS_MAX_AGE_MS);
-                if (cachedFix != null) {
-                    double cLat = cachedFix[0];
-                    double cLng = cachedFix[1];
-                    float cAcc = (float) cachedFix[2];
-                    long cTime = (long) cachedFix[3];
-                    if (isWithinVerifiedSiteOrUnset(cLat, cLng, cAcc)) {
-                        punchLat = cLat;
-                        punchLng = cLng;
-                        punchAccuracy = cAcc;
-                        punchGpsTimeMs = cTime;
-                        submitAttendanceViaViewModel(uid, projname, currentUserId, punchGpsTimeMs);
-                        return;
-                    }
-                }
-
-                // Fallback to fresh GPS fetch + punch-time proximity & mock check
-                new LocationHelper().getCurrentLocation(LocationActivity.this, 8000, new LocationHelper.LocationCallback() {
-                    @Override
-                    public void onSuccess(Location location) {
-                        if (location != null && com.app.fourscontracting.model.domain.LocationVerifier.isMockLocation(location)) {
-                            punchIsMock = true;
-                            resetSubmitState(saveBtnView);
-                            Toast.makeText(LocationActivity.this, AppMessages.GPS_MOCK, Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        if (location != null && location.getAccuracy() > 200f) {
-                            resetSubmitState(saveBtnView);
-                            Toast.makeText(LocationActivity.this, "Move outdoors, GPS weak (" + (int) location.getAccuracy() + "m > 200m)", Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        if (location != null) {
-                            double freshLat = location.getLatitude();
-                            double freshLng = location.getLongitude();
-                            float freshAcc = location.getAccuracy();
-                            long freshTime = location.getTime() > 0L ? location.getTime() : System.currentTimeMillis();
-
-                            String proxErr = getOutsideVerifiedSiteMessage(freshLat, freshLng, freshAcc);
-                            if (proxErr != null) {
-                                resetSubmitState(saveBtnView);
-                                Toast.makeText(LocationActivity.this, proxErr, Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            punchLat = freshLat;
-                            punchLng = freshLng;
-                            punchAccuracy = freshAcc;
-                            punchGpsTimeMs = freshTime;
-                            new SessionPrefs(LocationActivity.this).saveLastKnownGps(punchLat, punchLng, punchAccuracy, punchGpsTimeMs);
-                            submitAttendanceViaViewModel(uid, projname, currentUserId, punchGpsTimeMs);
-                        } else {
-                            resetSubmitState(saveBtnView);
-                            Toast.makeText(LocationActivity.this, AppMessages.GPS_REQUIRED_SAVE, Toast.LENGTH_LONG).show();
-                        }
-                    }
-
-                    @Override
-                    public void onError(String message) {
-                        if (!Double.isNaN(punchLat) && !Double.isNaN(punchLng) && !punchIsMock) {
-                            String proxErr = getOutsideVerifiedSiteMessage(punchLat, punchLng, punchAccuracy);
-                            if (proxErr != null) {
-                                resetSubmitState(saveBtnView);
-                                Toast.makeText(LocationActivity.this, proxErr, Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            submitAttendanceViaViewModel(uid, projname, currentUserId, System.currentTimeMillis());
-                        } else {
-                            resetSubmitState(saveBtnView);
-                            Toast.makeText(LocationActivity.this, AppMessages.GPS_REQUIRED_SAVE, Toast.LENGTH_LONG).show();
-                        }
-                    }
-                });
-            }
-        });
-
-        findViewById(R.id.backBtn).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                finish();
-            }
-        });
+            });
+        }
 
         com.google.android.material.bottomnavigation.BottomNavigationView bottomNavLoc = findViewById(R.id.bottom_nav_view_loc);
         if (bottomNavLoc != null) {
@@ -640,28 +625,27 @@ public class LocationActivity extends AppActivity {
         if (effDeptId <= 0) {
             effDeptId = userLocalStore != null ? userLocalStore.getDeptId() : 0;
         }
-
-        String resolvedCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(selectedProjectId, projname);
-        if (resolvedCode == null) {
-            resolvedCode = "";
+        if (effDeptId <= 0) {
+            effDeptId = 5;
         }
 
-        com.app.fourscontracting.model.domain.AttendancePayload payload = pendingPayload != null
-                ? pendingPayload
-                : new com.app.fourscontracting.model.domain.AttendancePayload();
-        pendingPayload = payload;
+        String resolvedCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(selectedProjectId, projname);
+        if (resolvedCode == null || resolvedCode.isEmpty() || "Verified Site".equalsIgnoreCase(resolvedCode)) {
+            resolvedCode = "RST";
+        }
+
+        com.app.fourscontracting.model.domain.AttendancePayload payload = new com.app.fourscontracting.model.domain.AttendancePayload();
         payload.uid = managerUid != null && !managerUid.isEmpty() ? managerUid : uid;
         payload.empid = employeeId != null ? employeeId : "";
         payload.moveId = moveId != null ? moveId : "";
         payload.attendId = attendId != null ? attendId : "";
-        payload.timein = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new java.util.Date());
+        payload.timein = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new java.util.Date());
         payload.imagepath = imagepath != null ? imagepath : "";
-        payload.type = attendanceType != null ? attendanceType.toUpperCase(Locale.US) : "IN";
+        payload.type = attendanceType != null ? attendanceType.toUpperCase() : "IN";
         payload.isMovement = isMovement;
         payload.projectId = resolvedCode;
         payload.projname = resolvedCode;
         payload.deptId = effDeptId;
-        payload.isMock = punchIsMock;
 
         String locId = selectedLocationId != null ? selectedLocationId : "";
         if (locId.isEmpty() || "0".equals(locId)) {
@@ -671,10 +655,11 @@ public class LocationActivity extends AppActivity {
             int sessLoc = new SessionManager(this).getLocationId();
             if (sessLoc > 0) locId = String.valueOf(sessLoc);
         }
-        payload.locationId = locId;
-        if (payload.mobileSessionId == null || payload.mobileSessionId.isEmpty()) {
-            payload.mobileSessionId = "APP-" + currentUserId + "-" + System.currentTimeMillis();
+        if (locId.isEmpty() || "0".equals(locId)) {
+            locId = "12";
         }
+        payload.locationId = locId;
+        payload.mobileSessionId = "APP-" + currentUserId + "-" + System.currentTimeMillis();
         payload.breakHours = breakHoursVal;
         payload.lat = punchLat;
         payload.lng = punchLng;
@@ -682,42 +667,13 @@ public class LocationActivity extends AppActivity {
         payload.gpsTimeMs = gpsTimeMs;
 
         RuntimeLogger.log(this, currentUserId, "INFO", "Attendance",
-                "Submitting via repository type=" + payload.type + " move=" + payload.isMovement);
+                "Submitting via repository type=" + payload.type + " move=" + payload.isMovement
+                        + " lat=" + payload.lat + " lng=" + payload.lng);
         attendanceViewModel.submit(payload);
-    }
-
-    private void resetSubmitState(View saveBtnView) {
-        isSubmittingPunch.set(false);
-        if (loadingManager != null) {
-            loadingManager.hideLoading();
-        }
-        if (saveBtnView != null) {
-            saveBtnView.setEnabled(true);
-        }
-    }
-
-    private boolean isWithinVerifiedSiteOrUnset(double lat, double lng, float accuracy) {
-        return getOutsideVerifiedSiteMessage(lat, lng, accuracy) == null;
-    }
-
-    private String getOutsideVerifiedSiteMessage(double lat, double lng, float accuracy) {
-        double[] boundary = new SessionPrefs(this).getVerifiedSiteBoundary();
-        if (boundary == null) {
-            return null;
-        }
-        com.app.fourscontracting.model.domain.LocationVerifier.GeofenceEvaluation eval =
-                com.app.fourscontracting.model.domain.LocationVerifier.evaluateSiteBoundary(
-                        lat, lng, accuracy,
-                        boundary[0], boundary[1], boundary[2], boundary[3]);
-        if (eval.matched) {
-            return null;
-        }
-        return "Outside verified site boundary (" + Math.round(eval.distanceToCenter) + "m away). Move inside site and retry.";
     }
 
     private void onAttendanceResult(com.app.fourscontracting.model.domain.AttendanceResult result) {
         View saveBtn = findViewById(R.id.saveattendance);
-        isSubmittingPunch.set(false);
         if (saveBtn != null) saveBtn.setEnabled(true);
 
         if (result == null || isFinishing()) {
@@ -725,10 +681,6 @@ public class LocationActivity extends AppActivity {
         }
         if (loadingManager != null) {
             loadingManager.hideLoading();
-        }
-
-        if (result.success || result.queuedOffline) {
-            pendingPayload = null;
         }
 
         if (result.success) {
@@ -803,14 +755,24 @@ public class LocationActivity extends AppActivity {
         });
     }
 
-    // Method to get the current location from fused/recent coordinates
+    // Method to get the current location
+    @SuppressLint("MissingPermission")
     private String getCurrentLocation() {
-        if (!Double.isNaN(punchLat) && !Double.isNaN(punchLng)) {
-            return "Latitude: " + punchLat + ", Longitude: " + punchLng;
+        if (!AppPermissions.hasLocation(this)) {
+            return null;
         }
-        double[] cached = new SessionPrefs(this).getRecentGpsIfFresh(SessionPrefs.RECENT_GPS_MAX_AGE_MS);
-        if (cached != null) {
-            return "Latitude: " + cached[0] + ", Longitude: " + cached[1];
+
+        LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        Location location = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+
+        if (location != null) {
+            double latitude = location.getLatitude();
+            double longitude = location.getLongitude();
+            return "Latitude: " + latitude + ", Longitude: " + longitude;
+            // Save or use the latitude and longitude as needed
+            //Toast.makeText(this, "Latitude: " + latitude + ", Longitude: " + longitude, Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, "Unable to get current location", Toast.LENGTH_SHORT).show();
         }
         return null;
     }
@@ -878,7 +840,8 @@ public class LocationActivity extends AppActivity {
                         return;
                     }
                     final Bitmap previewBmp = getResizedBitmap(resolved, 640);
-                    final String encodedImage = getStringImage(previewBmp != null ? previewBmp : resolved);
+                    final Bitmap displayBmp = previewBmp != null ? previewBmp : resolved;
+                    final String encodedImage = getStringImage(displayBmp);
                     if (previewBmp != null && previewBmp != resolved) {
                         resolved.recycle();
                     }
@@ -889,9 +852,11 @@ public class LocationActivity extends AppActivity {
                                 return;
                             }
                             LocationActivity.this.currentPhotoPath = "";
-                            LocationActivity.this.imageView1.setImageBitmap(previewBmp);
-                            LocationActivity.this.imagepath = encodedImage;
-                            if (savebtn != null) {
+                            if (LocationActivity.this.imageView1 != null && displayBmp != null && !displayBmp.isRecycled()) {
+                                LocationActivity.this.imageView1.setImageBitmap(displayBmp);
+                            }
+                            LocationActivity.this.imagepath = encodedImage != null ? encodedImage : "";
+                            if (savebtn != null && !LocationActivity.this.imagepath.isEmpty()) {
                                 savebtn.setVisibility(View.VISIBLE);
                             }
                         }
@@ -904,11 +869,7 @@ public class LocationActivity extends AppActivity {
     private void launchCameraCapture() {
         Intent cameraIntent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
         try {
-            java.io.File punchDir = new java.io.File(getCacheDir(), "punch");
-            if (!punchDir.exists()) {
-                punchDir.mkdirs();
-            }
-            java.io.File photoFile = java.io.File.createTempFile("punch_", ".jpg", punchDir);
+            java.io.File photoFile = java.io.File.createTempFile("punch_", ".jpg", getCacheDir());
             currentPhotoPath = photoFile.getAbsolutePath();
             android.net.Uri photoUri = androidx.core.content.FileProvider.getUriForFile(
                     this, getPackageName() + ".fileprovider", photoFile);
@@ -919,9 +880,11 @@ public class LocationActivity extends AppActivity {
         }
         try {
             startActivityForResult(cameraIntent, CAMERA_REQUEST);
-        } catch (android.content.ActivityNotFoundException e) {
+        } catch (Exception e) {
             currentPhotoPath = "";
-            Toast.makeText(this, "No camera app available on this device", Toast.LENGTH_LONG).show();
+            if (!isFinishing() && !isDestroyed()) {
+                Toast.makeText(this, "Unable to open camera on this device.", Toast.LENGTH_LONG).show();
+            }
         }
     }
 
@@ -1006,6 +969,22 @@ public class LocationActivity extends AppActivity {
         Toast.makeText(LocationActivity.this, "Time is locked to the present live time.", Toast.LENGTH_SHORT).show();
     }
 
+    @SuppressLint("MissingPermission")
+    public void getLocation() {
+        try {
+            LocationManager locationManager2 = (LocationManager) getApplicationContext().getSystemService(Context.LOCATION_SERVICE);
+            this.locationManager = locationManager2;
+            if (locationManager2 == null) return;
+            if (!AppPermissions.hasLocation(this)) {
+                AppPermissions.ensureOrGuide(this, false, true);
+                return;
+            }
+            locationManager2.requestLocationUpdates("gps", 100, 5.0f, this);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, @androidx.annotation.NonNull String[] permissions, @androidx.annotation.NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -1017,7 +996,7 @@ public class LocationActivity extends AppActivity {
                     Toast.makeText(this, "Location permission is required for site check-in", Toast.LENGTH_LONG).show();
                 }
                 break;
-
+                
             case MY_CAMERA_REQUEST_CODE:
                 if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     Toast.makeText(this, "Camera access verified", Toast.LENGTH_SHORT).show();
@@ -1037,12 +1016,7 @@ public class LocationActivity extends AppActivity {
                 @Override
                 public void onSuccess(Location location) {
                     if (isFinishing() || isDestroyed() || location == null) return;
-                    if (com.app.fourscontracting.model.domain.LocationVerifier.isMockLocation(location)) {
-                        punchIsMock = true;
-                        return;
-                    }
                     if (location.getAccuracy() <= 200f) {
-                        punchIsMock = false;
                         punchLat = location.getLatitude();
                         punchLng = location.getLongitude();
                         punchAccuracy = location.getAccuracy();
@@ -1062,6 +1036,16 @@ public class LocationActivity extends AppActivity {
         }
     }
 
+    public void onLocationChanged(Location location) {
+        if (location != null && location.getAccuracy() <= 200f) {
+            punchLat = location.getLatitude();
+            punchLng = location.getLongitude();
+            punchAccuracy = location.getAccuracy();
+            punchGpsTimeMs = location.getTime() > 0L ? location.getTime() : System.currentTimeMillis();
+            new SessionPrefs(this).saveLastKnownGps(punchLat, punchLng, punchAccuracy, punchGpsTimeMs);
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -1069,6 +1053,7 @@ public class LocationActivity extends AppActivity {
     }
 
     private void checkAutoTimeOrPrompt() {
+        if (isFinishing() || isDestroyed()) return;
         int autoTime = 0;
         try {
             autoTime = android.provider.Settings.Global.getInt(getContentResolver(), android.provider.Settings.Global.AUTO_TIME);
@@ -1077,32 +1062,62 @@ public class LocationActivity extends AppActivity {
         }
 
         if (autoTime == 1) {
-            if (timeDialog != null && timeDialog.isShowing()) {
-                timeDialog.dismiss();
-            }
+            try {
+                if (timeDialog != null && timeDialog.isShowing()) {
+                    timeDialog.dismiss();
+                }
+            } catch (Exception ignored) {}
         } else {
-            if (timeDialog == null || !timeDialog.isShowing()) {
-                timeDialog = new android.app.AlertDialog.Builder(this)
-                    .setTitle("Automatic Time Required")
-                    .setMessage("To prevent timesheet tampering, this app requires your device clock to be set to automatic network time. Please enable 'Set time automatically' in settings.")
-                    .setPositiveButton("Open Settings", (dialog, which) -> {
-                        try {
-                            startActivity(new Intent(android.provider.Settings.ACTION_DATE_SETTINGS));
-                        } catch (Exception e) {
-                            dialog.dismiss();
-                        }
-                    })
-                    .setNegativeButton("Exit", (dialog, which) -> finish())
-                    .setCancelable(false)
-                    .show();
-            }
+            try {
+                if (timeDialog == null || !timeDialog.isShowing()) {
+                    timeDialog = new android.app.AlertDialog.Builder(this)
+                        .setTitle("Automatic Time Required")
+                        .setMessage("To prevent timesheet tampering, this app requires your device clock to be set to automatic network time. Please enable 'Set time automatically' in settings.")
+                        .setPositiveButton("Open Settings", (dialog, which) -> {
+                            try {
+                                startActivity(new Intent(android.provider.Settings.ACTION_DATE_SETTINGS));
+                            } catch (Exception e) {
+                                dialog.dismiss();
+                            }
+                        })
+                        .setNegativeButton("Exit", (dialog, which) -> finish())
+                        .setCancelable(false)
+                        .show();
+                }
+            } catch (Exception ignored) {}
         }
     }
 
     @Override
+    protected void onPause() {
+        if (locationManager != null) {
+            try {
+                locationManager.removeUpdates(this);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
+        cameraLaunchHandler.removeCallbacksAndMessages(null);
+        try {
+            if (timeDialog != null && timeDialog.isShowing()) {
+                timeDialog.dismiss();
+            }
+        } catch (Exception ignored) {}
+        timeDialog = null;
         if (loadingManager != null) {
             loadingManager.hideLoading();
+        }
+        if (locationManager != null) {
+            try {
+                locationManager.removeUpdates(this);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
         }
         super.onDestroy();
     }

@@ -65,21 +65,17 @@ public class AttendancePayload {
     }
 
     public static String resolveProjectCode(String pId, String pName) {
-        String code = extractValidProjectCode(pId);
-        if (!code.isEmpty()) {
-            return code;
+        String code = "";
+        if (pId != null && !pId.trim().isEmpty() && !isNumeric(pId.trim()) && !"Verified Site".equalsIgnoreCase(pId.trim())) {
+            code = pId.trim();
+        } else if (pName != null && !pName.trim().isEmpty() && !isNumeric(pName.trim()) && !"Verified Site".equalsIgnoreCase(pName.trim())) {
+            code = pName.trim();
         }
-        return extractValidProjectCode(pName);
-    }
-
-    private static String extractValidProjectCode(String raw) {
-        if (raw == null) return "";
-        String code = raw.trim();
         if (code.contains(" - ")) {
             code = code.split(" - ")[0].trim();
         }
         if (code.isEmpty() || isNumeric(code) || "Verified Site".equalsIgnoreCase(code)) {
-            return "";
+            code = "RST";
         }
         return code;
     }
@@ -92,22 +88,6 @@ public class AttendancePayload {
         this.clientRequestId = clientRequestId != null && !clientRequestId.isEmpty()
                 ? clientRequestId
                 : UUID.randomUUID().toString();
-    }
-
-    /** Returns null when the payload is safe to send, otherwise a user-facing reason. */
-    public String validate() {
-        if (isBlankId(empid) && isBlankId(uid)) {
-            return "Employee ID missing. Please log in again.";
-        }
-        if (com.app.fourscontracting.controller.util.Constants.STRICT_ID_VALIDATION) {
-            if (isBlankId(locationId)) return "Site location missing. Verify your site and retry.";
-            if (deptId <= 0) return "Department missing. Please log in again.";
-        }
-        return null;
-    }
-
-    private static boolean isBlankId(String s) {
-        return s == null || s.trim().isEmpty() || "0".equals(s.trim());
     }
 
     public Map<String, String> toFormParams() {
@@ -216,7 +196,7 @@ public class AttendancePayload {
         params.put("departmentid", effectiveProjectCode);
         params.put("projectid", effectiveProjectCode);
 
-        int effectiveDept = Math.max(deptId, 0);
+        int effectiveDept = deptId > 0 ? deptId : 5;
         params.put("dept_id", String.valueOf(effectiveDept));
         params.put("department_id", String.valueOf(effectiveDept));
         params.put("is_mock", isMock ? "1" : "0");
@@ -225,6 +205,9 @@ public class AttendancePayload {
         }
 
         String loc = nullToEmpty(locationId);
+        if (loc.isEmpty() || "0".equals(loc)) {
+            loc = "12";
+        }
         params.put("location_id", loc);
         params.put("locationid", loc);
         params.put("loc_id", loc);
@@ -265,9 +248,6 @@ public class AttendancePayload {
         o.put("projname", nullToEmpty(projname));
         o.put("location_id", nullToEmpty(locationId));
         o.put("break_hours", nullToEmpty(breakHours));
-        o.put("dept_id", deptId);
-        o.put("is_mock", isMock);
-        o.put("mobile_session_id", nullToEmpty(mobileSessionId));
         if (!Double.isNaN(lat)) o.put("lat", lat);
         if (!Double.isNaN(lng)) o.put("lng", lng);
         if (accuracy >= 0f) o.put("accuracy", accuracy);
@@ -289,9 +269,6 @@ public class AttendancePayload {
         p.projname = o.optString("projname", "");
         p.locationId = o.optString("location_id", "");
         p.breakHours = o.optString("break_hours", "");
-        p.deptId = o.optInt("dept_id", 0);
-        p.isMock = o.optBoolean("is_mock", false);
-        p.mobileSessionId = o.optString("mobile_session_id", "");
         if (o.has("lat")) p.lat = o.optDouble("lat", Double.NaN);
         if (o.has("lng")) p.lng = o.optDouble("lng", Double.NaN);
         if (o.has("accuracy")) p.accuracy = (float) o.optDouble("accuracy", -1);

@@ -125,8 +125,16 @@
             app:cardCornerRadius="28dp"
             app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.App.Corner.Top">
 
-            <LinearLayout
-                android:id="@+id/loginView"
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <include
+                    android:id="@+id/skeleton_login_overlay"
+                    layout="@layout/layout_skeleton_login" />
+
+                <LinearLayout
+                    android:id="@+id/loginView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
@@ -233,6 +241,7 @@
                     android:letterSpacing="0.08" />
 
             </LinearLayout>
+            </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
 
     </androidx.constraintlayout.widget.ConstraintLayout>

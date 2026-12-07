@@ -63,6 +63,7 @@ public class ManageMoveSiteFragment extends Fragment
     private TextView tvStatActive;
     private TextView tvStatCompleted;
     private ProgressBar progressBar;
+    private View skeletonManageMoveOverlay;
 
     private MoveFeedAdapter moveAdapter;
 
@@ -71,6 +72,7 @@ public class ManageMoveSiteFragment extends Fragment
     private String selDay = "";
     private String selMonth = "";
     private String selYear = "";
+    private String defaultTodayDateKey = "";
     private boolean projectSpinnerInitialized = false;
     private boolean isInitializingDateSpinners = true;
     private boolean isUpdatingProjects = false;
@@ -104,16 +106,47 @@ public class ManageMoveSiteFragment extends Fragment
 
         moveAdapter = new MoveFeedAdapter(this);
 
-        recyclerView.setLayoutManager(new LinearLayoutManager(context));
-        recyclerView.setAdapter(moveAdapter);
-
-        swipeRefreshLayout.setOnRefreshListener(this::loadData);
+        if (recyclerView != null) {
+            recyclerView.setLayoutManager(new LinearLayoutManager(context));
+            recyclerView.setAdapter(moveAdapter);
+        }
+        if (swipeRefreshLayout != null) {
+            swipeRefreshLayout.setOnRefreshListener(this::loadData);
+        }
 
         loadData();
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (isAdded() && !isInitializingDateSpinners) {
+            ensureTodayDateFreshIfRolledOver();
+            loadData();
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.stopPulse(skeletonManageMoveOverlay);
+        super.onDestroyView();
+    }
+
     public void refreshList() {
+        ensureTodayDateFreshIfRolledOver();
         loadData();
+    }
+
+    private void ensureTodayDateFreshIfRolledOver() {
+        String latestTodayKey = SiteAccessGuard.getTodayDateKey();
+        if (!TextUtils.isEmpty(defaultTodayDateKey) && !defaultTodayDateKey.equals(latestTodayKey)) {
+            String currentSelectedKey = selYear + "-" + selMonth + "-" + selDay;
+            if (currentSelectedKey.equals(defaultTodayDateKey)) {
+                setupDateSpinners();
+            } else {
+                defaultTodayDateKey = latestTodayKey;
+            }
+        }
     }
 
     private void initViews(View view) {
@@ -146,6 +179,7 @@ public class ManageMoveSiteFragment extends Fragment
         tvStatActive = view.findViewById(R.id.tv_stat_active);
         tvStatCompleted = view.findViewById(R.id.tv_stat_completed);
         progressBar = view.findViewById(R.id.progress_manage_move_site);
+        skeletonManageMoveOverlay = view.findViewById(R.id.skeleton_manage_move_overlay);
     }
 
     private void setupDateSpinners() {
@@ -154,7 +188,7 @@ public class ManageMoveSiteFragment extends Fragment
 
         isInitializingDateSpinners = true;
 
-        Calendar cal = Calendar.getInstance();
+        Calendar cal = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dubai"));
         int currentDay = cal.get(Calendar.DAY_OF_MONTH);
         int currentMonth = cal.get(Calendar.MONTH) + 1;
         int currentYear = cal.get(Calendar.YEAR);
@@ -162,6 +196,7 @@ public class ManageMoveSiteFragment extends Fragment
         selDay = String.format(Locale.US, "%02d", currentDay);
         selMonth = String.format(Locale.US, "%02d", currentMonth);
         selYear = String.valueOf(currentYear);
+        defaultTodayDateKey = selYear + "-" + selMonth + "-" + selDay;
 
         List<String> days = new ArrayList<>();
         int dayIndexToSelect = 0;
@@ -318,8 +353,13 @@ public class ManageMoveSiteFragment extends Fragment
             return;
         }
 
-        if (progressBar != null && swipeRefreshLayout != null && !swipeRefreshLayout.isRefreshing()) {
-            progressBar.setVisibility(View.VISIBLE);
+        boolean isSwipeRefreshing = swipeRefreshLayout != null && swipeRefreshLayout.isRefreshing();
+        if (progressBar != null) {
+            progressBar.setVisibility(View.GONE);
+        }
+        if (!isSwipeRefreshing) {
+            com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.showSkeleton(
+                    skeletonManageMoveOverlay, swipeRefreshLayout, llEmptyState);
         }
 
         String projParam = selectedProjectId;
@@ -344,6 +384,8 @@ public class ManageMoveSiteFragment extends Fragment
 
                 if (progressBar != null) progressBar.setVisibility(View.GONE);
                 if (swipeRefreshLayout != null) swipeRefreshLayout.setRefreshing(false);
+                com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                        skeletonManageMoveOverlay, swipeRefreshLayout);
 
                 SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(getContext());
                 String scopeKey = scope.hasVerifiedLocation + "|" + scope.verifiedLocationId + "|" + scope.displaySiteName;
@@ -374,6 +416,8 @@ public class ManageMoveSiteFragment extends Fragment
                 if (!isAdded() || getContext() == null) return;
                 if (progressBar != null) progressBar.setVisibility(View.GONE);
                 if (swipeRefreshLayout != null) swipeRefreshLayout.setRefreshing(false);
+                com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                        skeletonManageMoveOverlay, swipeRefreshLayout);
                 if (message != null) {
                     Toast.makeText(getContext(), message, Toast.LENGTH_SHORT).show();
                 }
@@ -536,8 +580,15 @@ public class ManageMoveSiteFragment extends Fragment
 
         String freshToken = session.issueFreshVerificationToken();
         String targetLocId = session.getLocationId();
-        String projectCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
-                session.getProjectName(), record.getProjName());
+        String pName = session.getProjectName();
+        if (pName == null || pName.trim().isEmpty()) pName = record.getProjName();
+        String projectCode = pName;
+        if (projectCode != null && projectCode.contains(" - ")) {
+            projectCode = projectCode.split(" - ")[0].trim();
+        }
+        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
+            projectCode = "RST";
+        }
 
         Intent intent = new Intent(context, LocationActivity.class);
         intent.putExtra("empid", record.getEmpId());
@@ -566,6 +617,9 @@ public class ManageMoveSiteFragment extends Fragment
     public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_CODE_MOVE_PUNCH) {
+            if (resultCode == android.app.Activity.RESULT_OK) {
+                SiteAccessGuard.clearTodayAttendanceRecords();
+            }
             if (isAdded()) {
                 loadData();
             }
@@ -574,7 +628,8 @@ public class ManageMoveSiteFragment extends Fragment
 
     private void showLightboxDialog(String photoUrl) {
         Context context = getContext();
-        if (context == null) return;
+        android.app.Activity act = getActivity();
+        if (!isAdded() || context == null || act == null || act.isFinishing() || act.isDestroyed() || TextUtils.isEmpty(photoUrl)) return;
 
         Dialog dialog = new Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         dialog.setContentView(R.layout.dialog_image_lightbox);
@@ -592,6 +647,7 @@ public class ManageMoveSiteFragment extends Fragment
             ImageLoaderHelper.loadImage(context, photoUrl, imgTarget, progress);
         }
 
+        if (!isAdded() || act.isFinishing() || act.isDestroyed()) return;
         dialog.show();
     }
 }

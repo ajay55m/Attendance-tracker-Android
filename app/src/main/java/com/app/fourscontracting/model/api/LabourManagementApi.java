@@ -12,13 +12,15 @@ import com.android.volley.NoConnectionError;
 import com.android.volley.Request;
 import com.android.volley.TimeoutError;
 import com.android.volley.VolleyError;
-import com.android.volley.toolbox.JsonObjectRequest;
+import com.android.volley.toolbox.StringRequest;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -38,13 +40,122 @@ public class LabourManagementApi {
         void onError(String message);
     }
 
+    public static final class ParsedEmployeesResult {
+        public final List<LabourEmployeeModel> employees;
+        public final int totalCount;
+        public final int inCount;
+        public final int outCount;
+
+        public ParsedEmployeesResult(List<LabourEmployeeModel> employees, int totalCount, int inCount, int outCount) {
+            this.employees = employees;
+            this.totalCount = totalCount;
+            this.inCount = inCount;
+            this.outCount = outCount;
+        }
+    }
+
+    /**
+     * Strips UTF-8 BOM, null bytes, and any stray PHP warning/whitespace before the outermost JSON object.
+     */
+    public static JSONObject extractJsonObject(String raw) throws JSONException {
+        if (raw == null) {
+            throw new JSONException("Empty response");
+        }
+        String cleaned = raw.replace("\uFEFF", "").replace("\u0000", "").trim();
+        int start = cleaned.indexOf('{');
+        int end = cleaned.lastIndexOf('}');
+        if (start >= 0 && end > start) {
+            cleaned = cleaned.substring(start, end + 1);
+        }
+        return new JSONObject(cleaned);
+    }
+
+    public static ParsedEmployeesResult parseEmployeesResponse(JSONObject response) throws JSONException {
+        if (response == null) {
+            throw new JSONException("Empty response");
+        }
+        if (!"success".equalsIgnoreCase(response.optString("status", "success"))) {
+            throw new JSONException(response.optString("message", "Unable to load employees"));
+        }
+
+        List<LabourEmployeeModel> list = new ArrayList<>();
+        JSONArray arr = response.optJSONArray("employees");
+        if (arr == null) {
+            arr = response.optJSONArray("data");
+        }
+        if (arr == null) {
+            arr = response.optJSONArray("records");
+        }
+        if (arr == null) {
+            arr = response.optJSONArray("workers");
+        }
+        if (arr == null) {
+            arr = response.optJSONArray("labour");
+        }
+        if (arr == null) {
+            arr = response.optJSONArray("employee_list");
+        }
+        if (arr == null) {
+            arr = response.optJSONArray("labour_employees");
+        }
+
+        if (arr != null) {
+            Map<String, LabourEmployeeModel> uniqueWorkers = new LinkedHashMap<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                LabourEmployeeModel worker = new LabourEmployeeModel(o);
+                String key = worker.getId();
+                if (key.isEmpty()) {
+                    key = "name:" + worker.getName().trim().toLowerCase(java.util.Locale.US);
+                }
+                if (!uniqueWorkers.containsKey(key)) {
+                    uniqueWorkers.put(key, worker);
+                }
+            }
+            list.addAll(uniqueWorkers.values());
+        } else if (!response.has("stats") && !response.has("status")) {
+            throw new JSONException("Unexpected server response loading workers");
+        }
+
+        int computedIn = 0;
+        int computedOut = 0;
+        for (LabourEmployeeModel m : list) {
+            if (m.isClockedIn()) {
+                computedIn++;
+            } else if (m.isClockedOut()) {
+                computedOut++;
+            }
+        }
+
+        int totalCount = list.size();
+        int inCount = computedIn;
+        int outCount = computedOut;
+
+        JSONObject stats = response.optJSONObject("stats");
+        if (stats != null) {
+            totalCount = stats.optInt("total_staff", stats.optInt("total", list.size()));
+            if (stats.has("present_here") || stats.has("in_count")) {
+                inCount = stats.optInt("present_here", stats.optInt("in_count", computedIn));
+            }
+            if (stats.has("absent")) {
+                outCount = stats.optInt("absent", computedOut);
+            } else if (stats.has("out_count") || stats.has("time_out_count")) {
+                outCount = stats.optInt("out_count", stats.optInt("time_out_count", computedOut));
+            }
+        }
+        return new ParsedEmployeesResult(list, totalCount, inCount, outCount);
+    }
+
     public void fetchDepartments(Context context, DepartmentsCallback callback) {
-        JsonObjectRequest request = new JsonObjectRequest(
+        if (context == null) return;
+        StringRequest request = new StringRequest(
                 Request.Method.GET,
                 ApiConfig.API_GET_DEPARTMENTS,
-                null,
-                response -> {
+                raw -> {
+                    if (callback == null) return;
                     try {
+                        JSONObject response = extractJsonObject(raw);
                         if (!"success".equalsIgnoreCase(response.optString("status", ""))) {
                             callback.onError(response.optString("message", "Unable to load departments"));
                             return;
@@ -75,11 +186,14 @@ public class LabourManagementApi {
                 headers.put("User-Agent", com.app.fourscontracting.controller.util.Constants.USER_AGENT);
                 headers.put("Accept", "application/json, text/plain, */*");
                 headers.put("Cookie", "humans_21909=1");
+                headers.put(ApiConfig.HEADER_X_API_KEY, ApiConfig.X_API_KEY);
+                headers.put("X-API-KEY", ApiConfig.X_API_KEY);
                 return headers;
             }
         };
+        request.setShouldCache(false);
         request.setRetryPolicy(createRetryPolicy());
-        MySingleton.getmInstance(context).addToRequestque(request);
+        MySingleton.getmInstance(context.getApplicationContext()).addToRequestque(request);
     }
 
     private static DefaultRetryPolicy createRetryPolicy() {
@@ -103,71 +217,53 @@ public class LabourManagementApi {
         return fallbackMessage;
     }
 
-    public void fetchEmployees(Context context, String uid, String locationId, String deptId, EmployeesCallback callback) {
-        Uri.Builder builder = Uri.parse(ApiConfig.API_LABOUR_MANAGER).buildUpon();
-        if (uid != null && !uid.isEmpty()) {
-            builder.appendQueryParameter("uid", uid);
+    private static String cleanQueryParam(String value) {
+        if (value == null) return "";
+        String trimmed = value.trim();
+        if (trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed) || "--".equals(trimmed)) {
+            return "";
         }
-        if (locationId != null && !locationId.isEmpty()) {
-            builder.appendQueryParameter("location_id", locationId);
-        }
-        if (deptId != null && !deptId.isEmpty()) {
-            builder.appendQueryParameter("dept_id", deptId);
-        }
-        String url = builder.build().toString();
+        return trimmed;
+    }
 
-        JsonObjectRequest request = new JsonObjectRequest(
+    public static String buildEmployeesUrl(String uid, String locationId, String deptId) {
+        Uri.Builder builder = Uri.parse(ApiConfig.API_LABOUR_MANAGER).buildUpon();
+        String cleanUid = cleanQueryParam(uid);
+        String cleanLoc = cleanQueryParam(locationId);
+        String cleanDept = cleanQueryParam(deptId);
+        if (!cleanUid.isEmpty()) {
+            builder.appendQueryParameter("uid", cleanUid);
+        }
+        if (!cleanLoc.isEmpty()) {
+            builder.appendQueryParameter("location_id", cleanLoc);
+        }
+        if (!cleanDept.isEmpty()) {
+            builder.appendQueryParameter("dept_id", cleanDept);
+        }
+        return builder.build().toString();
+    }
+
+    public void fetchEmployees(Context context, String uid, String locationId, String deptId, EmployeesCallback callback) {
+        if (context == null) return;
+        String url = buildEmployeesUrl(uid, locationId, deptId);
+        android.util.Log.d("LABOUR_API", "GET " + url);
+
+        StringRequest request = new StringRequest(
                 Request.Method.GET,
                 url,
-                null,
-                response -> {
+                raw -> {
+                    if (callback == null) return;
                     try {
-                        if (!"success".equalsIgnoreCase(response.optString("status", "success"))) {
-                            callback.onError(response.optString("message", "Unable to load employees"));
-                            return;
-                        }
-
-                        List<LabourEmployeeModel> list = new ArrayList<>();
-                        JSONArray arr = response.optJSONArray("employees");
-
-                        if (arr != null) {
-                            for (int i = 0; i < arr.length(); i++) {
-                                JSONObject o = arr.optJSONObject(i);
-                                if (o == null) continue;
-                                list.add(new LabourEmployeeModel(o));
-                            }
-                        }
-
-                        int computedIn = 0;
-                        int computedOut = 0;
-                        for (LabourEmployeeModel m : list) {
-                            if (m.isClockedIn()) {
-                                computedIn++;
-                            } else if (m.isClockedOut()) {
-                                computedOut++;
-                            }
-                        }
-
-                        int totalCount = list.size();
-                        int inCount = computedIn;
-                        int outCount = computedOut;
-
-                        JSONObject stats = response.optJSONObject("stats");
-                        if (stats != null) {
-                            totalCount = stats.optInt("total_staff", stats.optInt("total", list.size()));
-                            if (stats.has("present_here") || stats.has("in_count")) {
-                                inCount = stats.optInt("present_here", stats.optInt("in_count", computedIn));
-                            }
-                            if (stats.has("absent")) {
-                                outCount = stats.optInt("absent", computedOut);
-                            } else if (stats.has("out_count") || stats.has("time_out_count")) {
-                                outCount = stats.optInt("out_count", stats.optInt("time_out_count", computedOut));
-                            }
-                        }
-
-                        callback.onSuccess(list, totalCount, inCount, outCount);
+                        JSONObject response = extractJsonObject(raw);
+                        android.util.Log.d("LABOUR_API", "Response keys=" + response.names()
+                                + " stats=" + response.optJSONObject("stats"));
+                        ParsedEmployeesResult parsed = parseEmployeesResponse(response);
+                        callback.onSuccess(parsed.employees, parsed.totalCount, parsed.inCount, parsed.outCount);
                     } catch (Exception e) {
-                        callback.onError("Error parsing employee details: " + e.getMessage());
+                        String msg = e.getMessage();
+                        callback.onError(msg != null && !msg.trim().isEmpty()
+                                ? msg
+                                : "Unable to load workers. Tap to retry.");
                     }
                 },
                 error -> {
@@ -184,11 +280,14 @@ public class LabourManagementApi {
                 headers.put("User-Agent", com.app.fourscontracting.controller.util.Constants.USER_AGENT);
                 headers.put("Accept", "application/json, text/plain, */*");
                 headers.put("Cookie", "humans_21909=1");
+                headers.put(ApiConfig.HEADER_X_API_KEY, ApiConfig.X_API_KEY);
+                headers.put("X-API-KEY", ApiConfig.X_API_KEY);
                 return headers;
             }
         };
+        request.setShouldCache(false);
         request.setRetryPolicy(createRetryPolicy());
-        MySingleton.getmInstance(context).addToRequestque(request);
+        MySingleton.getmInstance(context.getApplicationContext()).addToRequestque(request);
     }
 }
 

@@ -65,6 +65,7 @@ public class ManageAttendanceFragment extends Fragment
     private TextView tvStatActive;
     private TextView tvStatCompleted;
     private ProgressBar progressBar;
+    private View skeletonManageAttendanceOverlay;
 
     private AttendanceFeedAdapter attendanceAdapter;
 
@@ -73,6 +74,7 @@ public class ManageAttendanceFragment extends Fragment
     private String selDay = "";
     private String selMonth = "";
     private String selYear = "";
+    private String defaultTodayDateKey = "";
     private boolean projectSpinnerInitialized = false;
     private boolean isInitializingDateSpinners = true;
     private boolean isUpdatingProjects = false;
@@ -117,10 +119,13 @@ public class ManageAttendanceFragment extends Fragment
 
         attendanceAdapter = new AttendanceFeedAdapter(this);
 
-        recyclerView.setLayoutManager(new LinearLayoutManager(context));
-        recyclerView.setAdapter(attendanceAdapter);
-
-        swipeRefreshLayout.setOnRefreshListener(this::loadData);
+        if (recyclerView != null) {
+            recyclerView.setLayoutManager(new LinearLayoutManager(context));
+            recyclerView.setAdapter(attendanceAdapter);
+        }
+        if (swipeRefreshLayout != null) {
+            swipeRefreshLayout.setOnRefreshListener(this::loadData);
+        }
 
         loadData();
     }
@@ -129,12 +134,32 @@ public class ManageAttendanceFragment extends Fragment
     public void onResume() {
         super.onResume();
         if (isAdded() && !isInitializingDateSpinners) {
+            ensureTodayDateFreshIfRolledOver();
             loadData();
         }
     }
 
+    @Override
+    public void onDestroyView() {
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.stopPulse(skeletonManageAttendanceOverlay);
+        super.onDestroyView();
+    }
+
     public void refreshList() {
+        ensureTodayDateFreshIfRolledOver();
         loadData();
+    }
+
+    private void ensureTodayDateFreshIfRolledOver() {
+        String latestTodayKey = SiteAccessGuard.getTodayDateKey();
+        if (!TextUtils.isEmpty(defaultTodayDateKey) && !defaultTodayDateKey.equals(latestTodayKey)) {
+            String currentSelectedKey = selYear + "-" + selMonth + "-" + selDay;
+            if (currentSelectedKey.equals(defaultTodayDateKey)) {
+                setupDateSpinners();
+            } else {
+                defaultTodayDateKey = latestTodayKey;
+            }
+        }
     }
 
     private void initViews(View view) {
@@ -169,6 +194,7 @@ public class ManageAttendanceFragment extends Fragment
         tvStatActive = view.findViewById(R.id.tv_stat_active);
         tvStatCompleted = view.findViewById(R.id.tv_stat_completed);
         progressBar = view.findViewById(R.id.progress_manage_attendance);
+        skeletonManageAttendanceOverlay = view.findViewById(R.id.skeleton_manage_attendance_overlay);
 
         AutoCompleteTextView searchInput = view.findViewById(R.id.actv_search_manage_employee);
         View btnClearSearch = view.findViewById(R.id.btn_clear_manage_search);
@@ -200,6 +226,7 @@ public class ManageAttendanceFragment extends Fragment
         selDay = String.format(Locale.US, "%02d", currentDay);
         selMonth = String.format(Locale.US, "%02d", currentMonth);
         selYear = String.valueOf(currentYear);
+        defaultTodayDateKey = selYear + "-" + selMonth + "-" + selDay;
 
         List<String> days = new ArrayList<>();
         int dayIndexToSelect = 0;
@@ -381,8 +408,13 @@ public class ManageAttendanceFragment extends Fragment
             return;
         }
 
-        if (progressBar != null && swipeRefreshLayout != null && !swipeRefreshLayout.isRefreshing()) {
-            progressBar.setVisibility(View.VISIBLE);
+        boolean isSwipeRefreshing = swipeRefreshLayout != null && swipeRefreshLayout.isRefreshing();
+        if (progressBar != null) {
+            progressBar.setVisibility(View.GONE);
+        }
+        if (!isSwipeRefreshing) {
+            com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.showSkeleton(
+                    skeletonManageAttendanceOverlay, swipeRefreshLayout, llEmptyState);
         }
 
         String projParam = selectedProjectId;
@@ -411,9 +443,13 @@ public class ManageAttendanceFragment extends Fragment
                             progressBar.setVisibility(View.GONE);
                         if (swipeRefreshLayout != null)
                             swipeRefreshLayout.setRefreshing(false);
+                        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                                skeletonManageAttendanceOverlay, swipeRefreshLayout);
 
                         String queryDateKey = selYear + "-" + selMonth + "-" + selDay;
-                        if (attendanceRecords != null && queryDateKey.equals(SiteAccessGuard.getTodayDateKey())) {
+                        if (attendanceRecords != null
+                                && queryDateKey.equals(SiteAccessGuard.getTodayDateKey())
+                                && "all".equalsIgnoreCase(selectedProjectId)) {
                             SiteAccessGuard.updateTodayAttendanceRecords(queryDateKey, attendanceRecords);
                         }
 
@@ -449,6 +485,8 @@ public class ManageAttendanceFragment extends Fragment
                             progressBar.setVisibility(View.GONE);
                         if (swipeRefreshLayout != null)
                             swipeRefreshLayout.setRefreshing(false);
+                        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                                skeletonManageAttendanceOverlay, swipeRefreshLayout);
                         if (message != null) {
                             Toast.makeText(getContext(), message, Toast.LENGTH_SHORT).show();
                         }
@@ -701,8 +739,17 @@ public class ManageAttendanceFragment extends Fragment
 
         String freshToken = session.issueFreshVerificationToken();
         String targetLocId = session.getLocationId();
-        String projectCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
-                session.getProjectName(), record.getProjName());
+        String pName = session.getProjectName();
+        if (pName == null || pName.trim().isEmpty())
+            pName = record.getProjName();
+        String projectCode = pName;
+        if (projectCode != null && projectCode.contains(" - ")) {
+            projectCode = projectCode.split(" - ")[0].trim();
+        }
+        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode)
+                || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
+            projectCode = "RST";
+        }
 
         Intent intent = new Intent(context, LocationActivity.class);
         intent.putExtra("empid", targetWorkerId);
@@ -734,6 +781,9 @@ public class ManageAttendanceFragment extends Fragment
     public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == 1005) {
+            if (resultCode == android.app.Activity.RESULT_OK) {
+                SiteAccessGuard.clearTodayAttendanceRecords();
+            }
             if (isAdded()) {
                 loadData();
             }
@@ -809,12 +859,15 @@ public class ManageAttendanceFragment extends Fragment
             });
         }
 
+        android.app.Activity act = getActivity();
+        if (!isAdded() || act == null || act.isFinishing() || act.isDestroyed()) return;
         dialog.show();
     }
 
     private void showLightboxDialog(String photoUrl) {
         Context context = getContext();
-        if (context == null)
+        android.app.Activity act = getActivity();
+        if (!isAdded() || context == null || act == null || act.isFinishing() || act.isDestroyed() || TextUtils.isEmpty(photoUrl))
             return;
 
         Dialog dialog = new Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
@@ -833,6 +886,7 @@ public class ManageAttendanceFragment extends Fragment
             ImageLoaderHelper.loadImage(context, photoUrl, imgTarget, progress);
         }
 
+        if (!isAdded() || act.isFinishing() || act.isDestroyed()) return;
         dialog.show();
     }
 }

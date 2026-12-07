@@ -455,6 +455,11 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- Loading Skeleton Placeholder -->
+        <include
+            android:id="@+id/skeleton_manage_attendance_overlay"
+            layout="@layout/layout_skeleton_manage_attendance" />
+
         <!-- Loading Overlay -->
         <ProgressBar
             android:id="@+id/progress_manage_attendance"

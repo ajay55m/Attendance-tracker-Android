@@ -110,6 +110,10 @@
         android:textSize="14sp"
         android:visibility="gone" />
 
+    <include
+        android:id="@+id/skeleton_picker_sheet_overlay"
+        layout="@layout/layout_skeleton_project_picker" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_project_picker"
         android:layout_width="match_parent"

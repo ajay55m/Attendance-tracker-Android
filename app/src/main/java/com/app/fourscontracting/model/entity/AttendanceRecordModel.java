@@ -229,20 +229,30 @@ public class AttendanceRecordModel {
     }
 
     public static boolean isDateBeforeToday(String dateStr) {
-        if (dateStr == null || dateStr.trim().isEmpty()) {
-            return false;
-        }
+        int[] date = parseDateParts(dateStr);
+        if (date == null) return false;
+        int comparison = compareDateToToday(date);
+        return comparison < 0;
+    }
+
+    public static boolean isDateToday(String dateStr) {
+        int[] date = parseDateParts(dateStr);
+        return date != null && compareDateToToday(date) == 0;
+    }
+
+    private static int[] parseDateParts(String dateStr) {
+        if (dateStr == null || dateStr.trim().isEmpty()) return null;
         String clean = dateStr.trim();
         int y = 0, m = 0, d = 0;
         try {
             if (clean.contains("-")) {
                 String[] parts = clean.split("-");
                 if (parts.length >= 3) {
-                    if (parts[0].length() == 4) { // yyyy-MM-dd
+                    if (parts[0].length() == 4) {
                         y = Integer.parseInt(parts[0]);
                         m = Integer.parseInt(parts[1]);
                         d = Integer.parseInt(parts[2].split(" ")[0].split("T")[0]);
-                    } else if (parts[2].length() >= 4) { // dd-MM-yyyy
+                    } else if (parts[2].length() >= 4) {
                         d = Integer.parseInt(parts[0]);
                         m = Integer.parseInt(parts[1]);
                         y = Integer.parseInt(parts[2].split(" ")[0].split("T")[0]);
@@ -251,33 +261,32 @@ public class AttendanceRecordModel {
             } else if (clean.contains("/")) {
                 String[] parts = clean.split("/");
                 if (parts.length >= 3) {
-                    if (parts[0].length() == 4) { // yyyy/MM/dd
+                    if (parts[0].length() == 4) {
                         y = Integer.parseInt(parts[0]);
                         m = Integer.parseInt(parts[1]);
-                        d = Integer.parseInt(parts[2].split(" ")[0]);
-                    } else if (parts[2].length() >= 4) { // dd/MM/yyyy
+                        d = Integer.parseInt(parts[2].split(" ")[0].split("T")[0]);
+                    } else if (parts[2].length() >= 4) {
                         d = Integer.parseInt(parts[0]);
                         m = Integer.parseInt(parts[1]);
-                        y = Integer.parseInt(parts[2].split(" ")[0]);
+                        y = Integer.parseInt(parts[2].split(" ")[0].split("T")[0]);
                     }
                 }
             }
-        } catch (Exception ignored) {
-            return false;
+        } catch (NumberFormatException ignored) {
+            return null;
         }
+        if (y <= 0 || m <= 0 || d <= 0) return null;
+        return new int[]{y, m, d};
+    }
 
-        if (y <= 0 || m <= 0 || d <= 0) return false;
-
-        Calendar today = Calendar.getInstance();
+    private static int compareDateToToday(int[] date) {
+        Calendar today = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dubai"));
         int curY = today.get(Calendar.YEAR);
         int curM = today.get(Calendar.MONTH) + 1;
         int curD = today.get(Calendar.DAY_OF_MONTH);
-
-        if (y < curY) return true;
-        if (y == curY && m < curM) return true;
-        if (y == curY && m == curM && d < curD) return true;
-
-        return false;
+        if (date[0] != curY) return Integer.compare(date[0], curY);
+        if (date[1] != curM) return Integer.compare(date[1], curM);
+        return Integer.compare(date[2], curD);
     }
 
     public static boolean isDateBeforeToday(String day, String month, String year) {
@@ -286,7 +295,7 @@ public class AttendanceRecordModel {
             int d = Integer.parseInt(day.trim());
             int m = Integer.parseInt(month.trim());
             int y = Integer.parseInt(year.trim());
-            Calendar today = Calendar.getInstance();
+            Calendar today = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dubai"));
             int curY = today.get(Calendar.YEAR);
             int curM = today.get(Calendar.MONTH) + 1;
             int curD = today.get(Calendar.DAY_OF_MONTH);

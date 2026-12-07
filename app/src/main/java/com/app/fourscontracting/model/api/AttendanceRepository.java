@@ -43,12 +43,6 @@ public class AttendanceRepository {
             return;
         }
 
-        String invalid = payload.validate();
-        if (invalid != null) {
-            callback.onResult(AttendanceResult.fail(AttendanceCodes.INVALID_PARAMS, invalid));
-            return;
-        }
-
         if (!hasGps(payload)) {
             callback.onResult(AttendanceResult.fail(AttendanceCodes.GPS_REQUIRED,
                     "GPS location is required to save attendance."));
@@ -86,23 +80,11 @@ public class AttendanceRepository {
         });
     }
 
-    private static final java.util.concurrent.atomic.AtomicBoolean FLUSHING =
-            new java.util.concurrent.atomic.AtomicBoolean(false);
-
     public void flushQueue(Callback progressOrNull) {
         if (!isNetworkAvailable()) {
             return;
         }
-        if (!FLUSHING.compareAndSet(false, true)) {
-            return; // another flush is already running; avoid double-sending queued punches
-        }
         List<AttendancePayload> items = queue.snapshot();
-        if (items.isEmpty()) {
-            FLUSHING.set(false);
-            return;
-        }
-        final java.util.concurrent.atomic.AtomicInteger remaining =
-                new java.util.concurrent.atomic.AtomicInteger(items.size());
         for (AttendancePayload payload : items) {
             post(payload, result -> {
                 if (result.success) {
@@ -110,9 +92,6 @@ public class AttendanceRepository {
                 }
                 if (progressOrNull != null) {
                     progressOrNull.onResult(result);
-                }
-                if (remaining.decrementAndGet() == 0) {
-                    FLUSHING.set(false);
                 }
             });
         }
@@ -174,8 +153,8 @@ public class AttendanceRepository {
 
         request.setRetryPolicy(new DefaultRetryPolicy(
                 30000,
-                0,
-                1f
+                DefaultRetryPolicy.DEFAULT_MAX_RETRIES,
+                DefaultRetryPolicy.DEFAULT_BACKOFF_MULT
         ));
         MySingleton.getmInstance(appContext).addToRequestque(request);
     }

@@ -332,6 +332,10 @@
                             android:visibility="gone" />
                     </FrameLayout>
 
+                    <include
+                        android:id="@+id/skeleton_verify_projects_overlay"
+                        layout="@layout/layout_skeleton_project_picker" />
+
                     <!-- GPS Verification Status & Progress Strip -->
                     <LinearLayout
                         android:layout_width="match_parent"

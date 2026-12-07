@@ -128,11 +128,20 @@
             app:strokeColor="#CBD5E1"
             app:strokeWidth="1.5dp">
 
-            <LinearLayout
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
+                android:layout_height="wrap_content">
+
+                <include
+                    android:id="@+id/skeleton_self_card_overlay"
+                    layout="@layout/layout_skeleton_self_card" />
+
+                <LinearLayout
+                    android:id="@+id/ll_supervisor_self_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
                 <RelativeLayout
                     android:layout_width="match_parent"
@@ -310,7 +319,8 @@
                     app:iconGravity="textStart"
                     app:iconPadding="8dp"
                     app:iconTint="#FFFFFF" />
-            </LinearLayout>
+                </LinearLayout>
+            </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <!-- 3. UNIFIED HISTORY SECTION (SINGLE CARD MODEL FOR HISTORY) -->
@@ -525,6 +535,10 @@
                     android:layout_gravity="center"
                     android:layout_marginVertical="12dp"
                     android:visibility="gone" />
+
+                <include
+                    android:id="@+id/skeleton_supervisor_history_overlay"
+                    layout="@layout/layout_skeleton_supervisor_history" />
 
                 <!-- SECTION A: PAST ATTENDANCE HISTORY -->
                 <TextView

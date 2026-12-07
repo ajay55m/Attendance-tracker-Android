@@ -286,6 +286,10 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
+        <include
+            android:id="@+id/skeleton_move_site_overlay"
+            layout="@layout/layout_skeleton_move_site" />
+
         <ProgressBar
             android:id="@+id/progress_move"
             android:layout_width="36dp"

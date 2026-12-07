@@ -284,78 +284,12 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Search & Filter Controls (Frameless Executive Containers) -->
+        <!-- Department Filter (Frameless Executive Container) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:orientation="vertical">
-
-            <!-- Employee Auto-Search Dropdown -->
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_move_emp_card"
-                android:elevation="3dp">
-
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_gravity="start|center_vertical"
-                    android:layout_marginStart="14dp"
-                    android:src="@drawable/ic_baseline_search_24"
-                    app:tint="#0077B6" />
-
-                <AutoCompleteTextView
-                    android:id="@+id/et_search_worker"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@android:color/transparent"
-                    android:completionThreshold="1"
-                    android:dropDownHeight="240dp"
-                    android:dropDownVerticalOffset="4dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:hint="Search worker by name or ID..."
-                    android:imeOptions="actionSearch"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:paddingStart="40dp"
-                    android:paddingEnd="68dp"
-                    android:popupBackground="#FFFFFF"
-                    android:singleLine="true"
-                    android:textColor="#03045E"
-                    android:textColorHint="#94A3B8"
-                    android:textSize="13sp" />
-
-                <ImageView
-                    android:id="@+id/btn_clear_worker_search"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_gravity="end|center_vertical"
-                    android:layout_marginEnd="34dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:padding="7dp"
-                    android:src="@drawable/ic_baseline_close_24"
-                    android:visibility="gone"
-                    app:tint="#64748B" />
-
-                <ImageView
-                    android:id="@+id/btn_dropdown_worker_search"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_gravity="end|center_vertical"
-                    android:layout_marginEnd="6dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:padding="8dp"
-                    android:rotation="270"
-                    android:src="@drawable/ic_baseline_arrow_back_24"
-                    app:tint="#0077B6" />
-            </FrameLayout>
-
             <!-- Department spinner -->
             <FrameLayout
                 android:layout_width="match_parent"
@@ -382,6 +316,10 @@
                     app:tint="#0077B6" />
             </FrameLayout>
         </LinearLayout>
+
+        <include
+            android:id="@+id/skeleton_labour_overlay"
+            layout="@layout/layout_skeleton_labour" />
 
         <ProgressBar
             android:id="@+id/progress_labour"

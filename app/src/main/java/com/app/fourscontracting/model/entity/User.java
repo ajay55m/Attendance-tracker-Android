@@ -27,7 +27,8 @@ public class User {
             try {
                 JSONObject obj = new JSONObject(trimmed);
                 this.uid = obj.optString("uid", obj.optString("id", obj.optString("user_id", "")));
-                this.staffId = obj.optString("staffid", obj.optString("staff_id", ""));
+                this.staffId = obj.optString("staffid",
+                        obj.optString("staff_id", obj.optString("empid", obj.optString("employee_id", ""))));
                 this.userRole = obj.optString("userrole", obj.optString("role", ""));
                 this.flag = obj.optString("flag", "1");
                 this.displayName = obj.optString("username", obj.optString("displayName", obj.optString("name", "")));

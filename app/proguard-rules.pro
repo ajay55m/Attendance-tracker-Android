@@ -40,18 +40,14 @@
 -keep class com.google.firebase.crashlytics.** { *; }
 -dontwarn com.google.firebase.crashlytics.**
 
-# Keep data/entity models and annotations for JSON reflection and API parsing
--keepattributes Signature,*Annotation*,EnclosingMethod,InnerClasses
--keep class com.app.fourscontracting.model.entity.** { *; }
--keepclassmembers class com.app.fourscontracting.model.entity.** { *; }
--keep class com.app.fourscontracting.model.domain.** { *; }
--keepclassmembers class com.app.fourscontracting.model.domain.** { *; }
-
-# Strip debug/verbose/info Log calls in release builds
--assumenosideeffects class android.util.Log {
-    public static int d(...);
-    public static int v(...);
-    public static int i(...);
+# Keep data & model classes used for Gson/Retrofit reflection and API parsing
+-keepattributes Signature, *Annotation*
+-keep class com.app.fourscontracting.data.** { *; }
+-keepclassmembers class com.app.fourscontracting.data.** { *; }
+-keep class com.app.fourscontracting.model.** { *; }
+-keepclassmembers class com.app.fourscontracting.model.** { *; }
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
 }
 
 # Keep Glide

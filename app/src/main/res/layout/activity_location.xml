@@ -282,6 +282,16 @@
         </LinearLayout>
     </ScrollView>
 
+    <include
+        android:id="@+id/skeleton_location_punch_overlay"
+        layout="@layout/layout_skeleton_location_punch"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toTopOf="@+id/bottom_nav_container"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
     <!-- Sticky Submit Verification Button pinned cleanly above Bottom Nav for instant access on small screens -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/saveattendance"

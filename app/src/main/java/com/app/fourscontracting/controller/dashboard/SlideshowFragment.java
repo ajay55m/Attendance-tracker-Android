@@ -27,6 +27,8 @@ public class SlideshowFragment extends Fragment {
     private TextView tvApprovedCount;
     private TextView tvRejectedCount;
     private Button btnRefreshList;
+    private View skeletonSlideshowOverlay;
+    private View llSlideshowContent;
 
     @Nullable
     @Override
@@ -46,18 +48,37 @@ public class SlideshowFragment extends Fragment {
         tvApprovedCount = view.findViewById(R.id.tv_approved_count);
         tvRejectedCount = view.findViewById(R.id.tv_rejected_count);
         btnRefreshList = view.findViewById(R.id.btn_refresh_approval_list);
+        skeletonSlideshowOverlay = view.findViewById(R.id.skeleton_slideshow_overlay);
+        llSlideshowContent = view.findViewById(R.id.ll_slideshow_content);
 
         bindData();
 
         if (btnRefreshList != null) {
             btnRefreshList.setOnClickListener(v -> {
-                bindData();
-                Toast.makeText(requireContext(), "Approval list refreshed", Toast.LENGTH_SHORT).show();
+                android.content.Context ctx = getContext();
+                if (!isAdded() || ctx == null) return;
+                com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.showSkeleton(
+                        skeletonSlideshowOverlay, llSlideshowContent);
+                v.postDelayed(() -> {
+                    if (!isAdded() || getContext() == null) return;
+                    bindData();
+                    com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                            skeletonSlideshowOverlay, llSlideshowContent);
+                    Toast.makeText(getContext(), "Approval list refreshed", Toast.LENGTH_SHORT).show();
+                }, 250L);
             });
         }
     }
 
+    @Override
+    public void onDestroyView() {
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.stopPulse(skeletonSlideshowOverlay);
+        super.onDestroyView();
+    }
+
     private void bindData() {
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                skeletonSlideshowOverlay, llSlideshowContent);
         String pName = sessionPrefs.getProjectName();
         if (TextUtils.isEmpty(pName)) {
             pName = userLocalStore.getLoggedInUserProject().projectname;
@@ -72,6 +93,8 @@ public class SlideshowFragment extends Fragment {
     }
 
     public void refreshData() {
-        bindData();
+        if (isAdded() && userLocalStore != null && sessionPrefs != null) {
+            bindData();
+        }
     }
 }

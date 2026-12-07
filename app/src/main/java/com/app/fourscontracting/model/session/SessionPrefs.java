@@ -38,12 +38,9 @@ public final class SessionPrefs {
     private static final String KEY_SELF_CLOCKED_OUT = "self_clocked_out_today";
     private static final String KEY_SELF_STATUS_TIME = "self_status_checked_at";
     private static final String KEY_ACTIVE_MANAGE_COUNT = "active_manage_workers_count";
-    private static final String KEY_SITE_LAT = "verified_site_lat";
-    private static final String KEY_SITE_LON = "verified_site_lon";
-    private static final String KEY_SITE_MAX_LAT = "verified_site_max_lat";
-    private static final String KEY_SITE_MAX_LON = "verified_site_max_lon";
     public static final long PROJECT_CACHE_MS = 30L * 60 * 1000; // 30 minutes
     public static final long RECENT_GPS_MAX_AGE_MS = 2L * 60 * 1000; // 2 minutes
+    private static final java.util.TimeZone DUBAI_TIME_ZONE = java.util.TimeZone.getTimeZone("Asia/Dubai");
 
     private final SharedPreferences prefs;
     private final Context appContext;
@@ -86,14 +83,23 @@ public final class SessionPrefs {
         long age = now - verifiedAt;
         if (age < -60000L || age > LOCATION_SESSION_MS) return false;
         if (age >= -60000L && age <= 4L * 60 * 60 * 1000) return true;
-        return isSameCalendarDay(verifiedAt, now);
+        return isSameDubaiCalendarDay(verifiedAt, now);
     }
 
     public static boolean isSameCalendarDay(long time1, long time2) {
+        return isSameCalendarDayInTimeZone(time1, time2, java.util.TimeZone.getDefault());
+    }
+
+    public static boolean isSameDubaiCalendarDay(long time1, long time2) {
+        return isSameCalendarDayInTimeZone(time1, time2, DUBAI_TIME_ZONE);
+    }
+
+    private static boolean isSameCalendarDayInTimeZone(long time1, long time2, java.util.TimeZone timeZone) {
         if (time1 <= 0 || time2 <= 0) return false;
-        java.util.Calendar cal1 = java.util.Calendar.getInstance();
+        java.util.TimeZone tz = timeZone != null ? timeZone : DUBAI_TIME_ZONE;
+        java.util.Calendar cal1 = java.util.Calendar.getInstance(tz);
         cal1.setTimeInMillis(time1);
-        java.util.Calendar cal2 = java.util.Calendar.getInstance();
+        java.util.Calendar cal2 = java.util.Calendar.getInstance(tz);
         cal2.setTimeInMillis(time2);
         return cal1.get(java.util.Calendar.YEAR) == cal2.get(java.util.Calendar.YEAR)
                 && cal1.get(java.util.Calendar.DAY_OF_YEAR) == cal2.get(java.util.Calendar.DAY_OF_YEAR);
@@ -147,7 +153,7 @@ public final class SessionPrefs {
                 ? locationId.trim()
                 : getProjectId();
         if (TextUtils.isEmpty(validId)) {
-            validId = "";
+            validId = "1";
         }
         prefs.edit()
                 .putString(KEY_TOKEN, secureToken != null ? secureToken : "")
@@ -360,7 +366,7 @@ public final class SessionPrefs {
 
     public boolean hasSelfStatusCheckedToday() {
         long checkedAt = prefs.getLong(KEY_SELF_STATUS_TIME, 0L);
-        return checkedAt > 0L && isSameCalendarDay(checkedAt, System.currentTimeMillis());
+        return checkedAt > 0L && isSameDubaiCalendarDay(checkedAt, System.currentTimeMillis());
     }
 
     public boolean isSelfClockedInToday() {
@@ -374,32 +380,5 @@ public final class SessionPrefs {
 
     public int getActiveManageCount() {
         return Math.max(0, prefs.getInt(KEY_ACTIVE_MANAGE_COUNT, 0));
-    }
-
-    public void saveVerifiedSiteBoundary(double lat, double lon, double maxLat, double maxLon) {
-        if (Double.isNaN(lat) || Double.isNaN(lon) || (lat == 0.0 && lon == 0.0)) return;
-        prefs.edit()
-                .putString(KEY_SITE_LAT, String.valueOf(lat))
-                .putString(KEY_SITE_LON, String.valueOf(lon))
-                .putString(KEY_SITE_MAX_LAT, String.valueOf(maxLat))
-                .putString(KEY_SITE_MAX_LON, String.valueOf(maxLon))
-                .apply();
-    }
-
-    /** Returns [lat, lon, maxLat, maxLon] for the currently verified site, or null if unset. */
-    public double[] getVerifiedSiteBoundary() {
-        try {
-            String latStr = prefs.getString(KEY_SITE_LAT, "");
-            String lonStr = prefs.getString(KEY_SITE_LON, "");
-            if (TextUtils.isEmpty(latStr) || TextUtils.isEmpty(lonStr)) return null;
-            double lat = Double.parseDouble(latStr);
-            double lon = Double.parseDouble(lonStr);
-            if (lat == 0.0 && lon == 0.0) return null;
-            double maxLat = Double.parseDouble(prefs.getString(KEY_SITE_MAX_LAT, "0.0"));
-            double maxLon = Double.parseDouble(prefs.getString(KEY_SITE_MAX_LON, "0.0"));
-            return new double[]{lat, lon, maxLat, maxLon};
-        } catch (Exception ignored) {
-            return null;
-        }
     }
 }

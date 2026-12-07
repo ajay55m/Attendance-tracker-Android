@@ -27,6 +27,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.app.fourscontracting.model.api.ApiClient;
+import com.app.fourscontracting.model.domain.SiteAccessGuard;
 import com.app.fourscontracting.controller.util.AppMessages;
 import com.app.fourscontracting.controller.dashboard.DashboardActivity;
 import com.app.fourscontracting.controller.location.LocationActivity;
@@ -84,6 +85,9 @@ public class SupervisorAttendanceFragment extends Fragment
     private Button btnSelfTimeOut;
     private Button btnSelfMoveSite;
     private ProgressBar progress;
+    private View skeletonSelfCardOverlay;
+    private View llSupervisorSelfContent;
+    private View skeletonSupervisorHistoryOverlay;
 
     // History Manage Section Views
     private Spinner spinnerHistoryDay;
@@ -113,6 +117,7 @@ public class SupervisorAttendanceFragment extends Fragment
     private String locationId = "";
 
     private String selHistoryDay = "";
+    private String defaultHistoryTodayKey = "";
     private String selHistoryMonth = "";
     private String selHistoryYear = "";
     private boolean isInitializingHistoryDateSpinners = true;
@@ -184,6 +189,9 @@ public class SupervisorAttendanceFragment extends Fragment
         btnSelfTimeOut = view.findViewById(R.id.btn_self_time_out);
         btnSelfMoveSite = view.findViewById(R.id.btn_self_move_site);
         progress = view.findViewById(R.id.progress_supervisor_self);
+        skeletonSelfCardOverlay = view.findViewById(R.id.skeleton_self_card_overlay);
+        llSupervisorSelfContent = view.findViewById(R.id.ll_supervisor_self_content);
+        skeletonSupervisorHistoryOverlay = view.findViewById(R.id.skeleton_supervisor_history_overlay);
 
         View btnChangeSite = view.findViewById(R.id.btn_supervisor_change_site);
         if (btnChangeSite != null) {
@@ -262,7 +270,7 @@ public class SupervisorAttendanceFragment extends Fragment
 
         isInitializingHistoryDateSpinners = true;
 
-        Calendar cal = Calendar.getInstance();
+        Calendar cal = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dubai"));
         int curDay = cal.get(Calendar.DAY_OF_MONTH);
         int curMonth = cal.get(Calendar.MONTH);
         int curYear = cal.get(Calendar.YEAR);
@@ -306,6 +314,7 @@ public class SupervisorAttendanceFragment extends Fragment
         selHistoryDay = String.format(Locale.US, "%02d", curDay);
         selHistoryMonth = String.format(Locale.US, "%02d", curMonth + 1);
         selHistoryYear = String.valueOf(curYear);
+        defaultHistoryTodayKey = selHistoryYear + "-" + selHistoryMonth + "-" + selHistoryDay;
 
         AdapterView.OnItemSelectedListener listener = new AdapterView.OnItemSelectedListener() {
             @Override
@@ -348,6 +357,15 @@ public class SupervisorAttendanceFragment extends Fragment
 
     public void refreshData() {
         if (!isAdded()) return;
+        String latestTodayKey = SiteAccessGuard.getTodayDateKey();
+        if (!TextUtils.isEmpty(defaultHistoryTodayKey) && !defaultHistoryTodayKey.equals(latestTodayKey)) {
+            String currentSelectedKey = selHistoryYear + "-" + selHistoryMonth + "-" + selHistoryDay;
+            if (currentSelectedKey.equals(defaultHistoryTodayKey)) {
+                setupHistoryDateSpinners();
+            } else {
+                defaultHistoryTodayKey = latestTodayKey;
+            }
+        }
         bindHeaderData();
         loadSupervisorAttendanceData();
         loadSupervisorHistoryData();
@@ -362,6 +380,13 @@ public class SupervisorAttendanceFragment extends Fragment
         refreshData();
     }
 
+    @Override
+    public void onDestroyView() {
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.stopPulse(skeletonSelfCardOverlay);
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.stopPulse(skeletonSupervisorHistoryOverlay);
+        super.onDestroyView();
+    }
+
     private AttendanceRecordModel currentSelfRecord = null;
     private MoveRecordModel currentActiveMoveRecord = null;
 
@@ -369,14 +394,16 @@ public class SupervisorAttendanceFragment extends Fragment
         Context context = getContext();
         if (context == null || TextUtils.isEmpty(supervisorUid)) return;
 
-        if (progress != null) progress.setVisibility(View.VISIBLE);
+        if (progress != null) progress.setVisibility(View.GONE);
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.showSkeleton(
+                skeletonSelfCardOverlay, llSupervisorSelfContent);
 
         // Clear previous state on refresh to avoid duplicate or stale items
         if (moveHistoryAdapter != null) {
             moveHistoryAdapter.setItems(new ArrayList<>());
         }
 
-        Calendar cal = Calendar.getInstance();
+        Calendar cal = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dubai"));
         String selDay = String.format(Locale.US, "%02d", cal.get(Calendar.DAY_OF_MONTH));
         String selMonth = String.format(Locale.US, "%02d", cal.get(Calendar.MONTH) + 1);
         String selYear = String.valueOf(cal.get(Calendar.YEAR));
@@ -421,6 +448,8 @@ public class SupervisorAttendanceFragment extends Fragment
     private void applySelfAttendanceResponse(ManageAttendanceResponse res) {
         if (!isAdded() || res == null) return;
         if (progress != null) progress.setVisibility(View.GONE);
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                skeletonSelfCardOverlay, llSupervisorSelfContent);
 
         // 1. Move/Shift records history & active move detection
         List<MoveRecordModel> moveList = new ArrayList<>();
@@ -621,6 +650,8 @@ public class SupervisorAttendanceFragment extends Fragment
             public void onSuccess(String userName, List<AllocatedProjectModel> projects, List<AttendanceRecordModel> attendanceRecords, List<MoveRecordModel> moveRecords) {
                 if (!isAdded()) return;
                 if (progress != null) progress.setVisibility(View.GONE);
+                com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                        skeletonSelfCardOverlay, llSupervisorSelfContent);
                 processSupervisorAttendanceFeed(!TextUtils.isEmpty(userName) ? userName : currentUserName, attendanceRecords, moveRecords);
             }
 
@@ -628,13 +659,15 @@ public class SupervisorAttendanceFragment extends Fragment
             public void onError(String message) {
                 if (!isAdded()) return;
                 if (progress != null) progress.setVisibility(View.GONE);
+                com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                        skeletonSelfCardOverlay, llSupervisorSelfContent);
                 updateSelfUiWithMovement(null, null);
             }
         });
     }
 
     private boolean isHistoryDateToday() {
-        Calendar cal = Calendar.getInstance();
+        Calendar cal = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dubai"));
         int curDay = cal.get(Calendar.DAY_OF_MONTH);
         int curMonth = cal.get(Calendar.MONTH) + 1;
         int curYear = cal.get(Calendar.YEAR);
@@ -1014,7 +1047,13 @@ public class SupervisorAttendanceFragment extends Fragment
         intent.putExtra("is_movement", true);
         intent.putExtra("uid", sUid);
 
-        String projectCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(pName, record.getProjName());
+        String projectCode = pName;
+        if (projectCode != null && projectCode.contains(" - ")) {
+            projectCode = projectCode.split(" - ")[0].trim();
+        }
+        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
+            projectCode = "RST";
+        }
         intent.putExtra("project_id", projectCode);
         intent.putExtra("project_code", projectCode);
         intent.putExtra("departmentid", projectCode);
@@ -1034,7 +1073,9 @@ public class SupervisorAttendanceFragment extends Fragment
         Context context = getContext();
         if (context == null || TextUtils.isEmpty(supervisorUid)) return;
 
-        if (progressHistory != null) progressHistory.setVisibility(View.VISIBLE);
+        if (progressHistory != null) progressHistory.setVisibility(View.GONE);
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.showSkeleton(
+                skeletonSupervisorHistoryOverlay, rvPastHistory, llHistoryEmpty);
 
         SessionManager sm = new SessionManager(context);
         int uidVal = sm.getUid();
@@ -1080,6 +1121,8 @@ public class SupervisorAttendanceFragment extends Fragment
 
     private void populateSelfHistoryFromResponse(ManageAttendanceResponse res) {
         if (!isAdded() || res == null) return;
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                skeletonSupervisorHistoryOverlay, rvPastHistory);
 
         String historyDate = (res != null && !TextUtils.isEmpty(res.date)) ? res.date : "";
         if (historyDate.isEmpty() && !TextUtils.isEmpty(selHistoryYear) && !TextUtils.isEmpty(selHistoryMonth) && !TextUtils.isEmpty(selHistoryDay)) {
@@ -1162,7 +1205,9 @@ public class SupervisorAttendanceFragment extends Fragment
     private void loadSupervisorHistoryFallback() {
         Context context = getContext();
         if (context == null || !isAdded()) return;
-        if (progressHistory != null) progressHistory.setVisibility(View.VISIBLE);
+        if (progressHistory != null) progressHistory.setVisibility(View.GONE);
+        com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.showSkeleton(
+                skeletonSupervisorHistoryOverlay, rvPastHistory, llHistoryEmpty);
 
         String fallbackHistoryDate = (!TextUtils.isEmpty(selHistoryYear) && !TextUtils.isEmpty(selHistoryMonth) && !TextUtils.isEmpty(selHistoryDay))
                 ? String.format(Locale.US, "%s-%s-%s", selHistoryYear, selHistoryMonth, selHistoryDay) : "";
@@ -1172,6 +1217,8 @@ public class SupervisorAttendanceFragment extends Fragment
             public void onSuccess(String userName, List<AllocatedProjectModel> projects, List<AttendanceRecordModel> attendanceRecords, List<MoveRecordModel> moveRecords) {
                 if (!isAdded()) return;
                 if (progressHistory != null) progressHistory.setVisibility(View.GONE);
+                com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                        skeletonSupervisorHistoryOverlay, rvPastHistory);
 
                 List<AttendanceRecordModel> historyList = new ArrayList<>();
                 if (attendanceRecords != null) {
@@ -1253,6 +1300,8 @@ public class SupervisorAttendanceFragment extends Fragment
             public void onError(String message) {
                 if (!isAdded()) return;
                 if (progressHistory != null) progressHistory.setVisibility(View.GONE);
+                com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
+                        skeletonSupervisorHistoryOverlay, rvPastHistory);
                 if (historyAdapter != null) historyAdapter.setItems(new ArrayList<>());
                 if (moveHistoryAdapter != null) moveHistoryAdapter.setItems(new ArrayList<>());
                 updateHistoryUiStats(new ArrayList<>());
@@ -1455,11 +1504,16 @@ public class SupervisorAttendanceFragment extends Fragment
             intent.putExtra("id", selfAttendId);
         }
         String boq = sessionPrefs != null ? sessionPrefs.getBoqName() : "";
-        String pName = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
-                boq, !TextUtils.isEmpty(projName) ? projName : (sessionPrefs != null ? sessionPrefs.getProjectName() : ""));
-        String targetLocId = !TextUtils.isEmpty(locationId) ? locationId : (sessionPrefs != null ? sessionPrefs.getLocationId() : "");
-        if ("0".equals(targetLocId)) {
-            targetLocId = "";
+        String pName = !TextUtils.isEmpty(boq) ? boq : (!TextUtils.isEmpty(projName) ? projName : (sessionPrefs != null ? sessionPrefs.getProjectName() : ""));
+        if (pName != null && pName.contains(" - ")) {
+            pName = pName.split(" - ")[0].trim();
+        }
+        if (pName == null || pName.isEmpty() || "Verified Site".equalsIgnoreCase(pName) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pName)) {
+            pName = "RST";
+        }
+        String targetLocId = !TextUtils.isEmpty(locationId) ? locationId : sessionPrefs.getLocationId();
+        if (targetLocId == null || targetLocId.isEmpty() || "0".equals(targetLocId)) {
+            targetLocId = "12";
         }
         intent.putExtra("project_id", pName);
         intent.putExtra("project_code", pName);
@@ -1481,13 +1535,14 @@ public class SupervisorAttendanceFragment extends Fragment
     }
 
     private void launchLocationVerifyForSessionWithAction(String punchType, String targetEmpId, String attendId) {
-        if (LocationVerifyActivity.isVerificationActive()) return;
-        SessionManager sm = new SessionManager(requireContext());
+        Context ctx = getContext();
+        if (!isAdded() || ctx == null || LocationVerifyActivity.isVerificationActive()) return;
+        SessionManager sm = new SessionManager(ctx);
         String sUid = String.valueOf(sm.getUid());
         if (sUid.equals("0")) sUid = getSupervisorUid();
         String sEmpId = !TextUtils.isEmpty(targetEmpId) ? targetEmpId : String.valueOf(sm.getEmpId());
 
-        Intent intent = new Intent(requireContext(), LocationVerifyActivity.class);
+        Intent intent = new Intent(ctx, LocationVerifyActivity.class);
         intent.putExtra("IS_INITIAL_VERIFY", false);
         intent.putExtra("IS_CHANGE_SITE", false);
         intent.putExtra("AUTO_START_VERIFY", true);
@@ -1538,8 +1593,9 @@ public class SupervisorAttendanceFragment extends Fragment
     }
 
     private void launchLocationVerifyForSession() {
-        if (LocationVerifyActivity.isVerificationActive()) return;
-        Intent intent = new Intent(requireContext(), LocationVerifyActivity.class);
+        Context ctx = getContext();
+        if (!isAdded() || ctx == null || LocationVerifyActivity.isVerificationActive()) return;
+        Intent intent = new Intent(ctx, LocationVerifyActivity.class);
         intent.putExtra("IS_INITIAL_VERIFY", true);
         intent.putExtra("IS_CHANGE_SITE", true);
         intent.putExtra("AUTO_START_VERIFY", false);
@@ -1633,8 +1689,14 @@ public class SupervisorAttendanceFragment extends Fragment
         String targetLocId = sessionPrefs.getLocationId();
         String targetProjName = sessionPrefs.getBoqName();
         if (TextUtils.isEmpty(targetProjName)) targetProjName = sessionPrefs.getProjectName();
-        String projectCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
-                targetProjName, record.getProjName());
+        if (TextUtils.isEmpty(targetProjName)) targetProjName = record.getProjName();
+        String projectCode = targetProjName;
+        if (projectCode != null && projectCode.contains(" - ")) {
+            projectCode = projectCode.split(" - ")[0].trim();
+        }
+        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
+            projectCode = "RST";
+        }
 
         Intent intent = new Intent(context, com.app.fourscontracting.controller.location.LocationActivity.class);
         intent.putExtra("empid", targetWorkerId);
@@ -1666,7 +1728,8 @@ public class SupervisorAttendanceFragment extends Fragment
 
     private void showBreakStatusDialog(AttendanceRecordModel record) {
         Context context = getContext();
-        if (context == null || record == null) return;
+        android.app.Activity act = getActivity();
+        if (!isAdded() || context == null || act == null || act.isFinishing() || act.isDestroyed() || record == null) return;
 
         Dialog dialog = new Dialog(context);
         dialog.setContentView(R.layout.dialog_break_status);
@@ -1717,12 +1780,14 @@ public class SupervisorAttendanceFragment extends Fragment
             });
         }
 
+        if (!isAdded() || getActivity() == null || getActivity().isFinishing() || getActivity().isDestroyed()) return;
         dialog.show();
     }
 
     private void showLightboxDialog(String photoUrl) {
         Context context = getContext();
-        if (context == null || TextUtils.isEmpty(photoUrl)) return;
+        android.app.Activity act = getActivity();
+        if (!isAdded() || context == null || act == null || act.isFinishing() || act.isDestroyed() || TextUtils.isEmpty(photoUrl)) return;
 
         Dialog dialog = new Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         dialog.setContentView(R.layout.dialog_image_lightbox);
@@ -1740,6 +1805,7 @@ public class SupervisorAttendanceFragment extends Fragment
             ImageLoaderHelper.loadImage(context, photoUrl, imgTarget, progress);
         }
 
+        if (!isAdded() || getActivity() == null || getActivity().isFinishing() || getActivity().isDestroyed()) return;
         dialog.show();
     }
 
@@ -1747,6 +1813,9 @@ public class SupervisorAttendanceFragment extends Fragment
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_CODE_SELF_PUNCH || requestCode == 1005) {
+            if (resultCode == android.app.Activity.RESULT_OK) {
+                SiteAccessGuard.clearTodayAttendanceRecords();
+            }
             bindHeaderData();
             loadSupervisorAttendanceData();
             loadSupervisorHistoryData();

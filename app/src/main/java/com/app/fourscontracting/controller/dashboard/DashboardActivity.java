@@ -79,9 +79,15 @@ public class DashboardActivity extends AppActivity {
     private TextView tvNetworkAlertClose;
     private android.os.Handler networkAlertHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable hideNetworkAlertRunnable;
+    private Runnable networkLostRunnable;
     private boolean wasOffline = false;
 
+    private boolean isActivityDestroyedOrFinishing() {
+        return isFinishing() || isDestroyed();
+    }
+
     private void updateConnectivityUI() {
+        if (isActivityDestroyedOrFinishing()) return;
         boolean available = isNetworkAvailable();
         if (!available) {
             wasOffline = true;
@@ -104,7 +110,11 @@ public class DashboardActivity extends AppActivity {
         // Flush offline attendance punches when shell opens
         try {
             new com.app.fourscontracting.model.api.AttendanceRepository(this).flushQueue(result ->
-                    runOnUiThread(this::refreshPendingSyncBanner));
+                    runOnUiThread(() -> {
+                        if (!isActivityDestroyedOrFinishing()) {
+                            refreshPendingSyncBanner();
+                        }
+                    }));
         } catch (Exception ignored) {
         }
 
@@ -119,10 +129,15 @@ public class DashboardActivity extends AppActivity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
+                        if (isActivityDestroyedOrFinishing()) return;
                         updateConnectivityUI();
                         try {
                             new com.app.fourscontracting.model.api.AttendanceRepository(DashboardActivity.this).flushQueue(result ->
-                                    runOnUiThread(DashboardActivity.this::refreshPendingSyncBanner));
+                                    runOnUiThread(() -> {
+                                        if (!isActivityDestroyedOrFinishing()) {
+                                            refreshPendingSyncBanner();
+                                        }
+                                    }));
                         } catch (Exception ignored) {
                         }
                     }
@@ -136,12 +151,19 @@ public class DashboardActivity extends AppActivity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                        if (isActivityDestroyedOrFinishing()) return;
+                        if (networkLostRunnable != null) {
+                            networkAlertHandler.removeCallbacks(networkLostRunnable);
+                        }
+                        networkLostRunnable = new Runnable() {
                             @Override
                             public void run() {
-                                updateConnectivityUI();
+                                if (!isActivityDestroyedOrFinishing()) {
+                                    updateConnectivityUI();
+                                }
                             }
-                        }, 100);
+                        };
+                        networkAlertHandler.postDelayed(networkLostRunnable, 100);
                     }
                 });
             }
@@ -152,7 +174,9 @@ public class DashboardActivity extends AppActivity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        updateConnectivityUI();
+                        if (!isActivityDestroyedOrFinishing()) {
+                            updateConnectivityUI();
+                        }
                     }
                 });
             }
@@ -164,7 +188,7 @@ public class DashboardActivity extends AppActivity {
         fetchAssignedProjectsFromServer();
 
         User user = userLocalStore.getLoggedInUser();
-        final String val = user.username != null ? user.username : "";
+        final String val = (user != null && user.username != null) ? user.username : "";
         String[] val_list = UserLocalStore.parseUserInfo(val);
 
         Toolbar toolbar = findViewById(R.id.toolbar);
@@ -283,6 +307,7 @@ public class DashboardActivity extends AppActivity {
             }
             if (intent.getBooleanExtra("attendance_submitted", false)) {
                 intent.putExtra("attendance_submitted", false);
+                com.app.fourscontracting.model.domain.SiteAccessGuard.clearTodayAttendanceRecords();
                 refreshActiveFragment();
             }
         }
@@ -320,7 +345,9 @@ public class DashboardActivity extends AppActivity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            updateConnectivityUI();
+                            if (!isActivityDestroyedOrFinishing()) {
+                                updateConnectivityUI();
+                            }
                         }
                     });
                 }
@@ -358,9 +385,7 @@ public class DashboardActivity extends AppActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (hideNetworkAlertRunnable != null) {
-            networkAlertHandler.removeCallbacks(hideNetworkAlertRunnable);
-        }
+        networkAlertHandler.removeCallbacksAndMessages(null);
     }
 
     private void checkInitialNetworkState() {
@@ -441,6 +466,7 @@ public class DashboardActivity extends AppActivity {
         }
         new com.app.fourscontracting.model.api.AttendanceRepository(this).flushQueue(result ->
                 runOnUiThread(() -> {
+                    if (isActivityDestroyedOrFinishing()) return;
                     int remaining = new com.app.fourscontracting.model.api.AttendanceRepository(DashboardActivity.this).pendingCount();
                     refreshPendingSyncBanner();
                     if (remaining == 0 && result != null && result.success && !result.queuedOffline) {
@@ -459,7 +485,7 @@ public class DashboardActivity extends AppActivity {
                 .withEndAction(new Runnable() {
                     @Override
                     public void run() {
-                        if (networkAlertCard != null) {
+                        if (!isActivityDestroyedOrFinishing() && networkAlertCard != null) {
                             networkAlertCard.setTranslationX(-screenWidth);
                             networkAlertCard.animate()
                                     .translationX(0f)
@@ -498,7 +524,9 @@ public class DashboardActivity extends AppActivity {
             hideNetworkAlertRunnable = new Runnable() {
                 @Override
                 public void run() {
-                    animateNetworkAlertOut();
+                    if (!isActivityDestroyedOrFinishing()) {
+                        animateNetworkAlertOut();
+                    }
                 }
             };
             networkAlertHandler.postDelayed(hideNetworkAlertRunnable, 3000);
@@ -549,7 +577,7 @@ public class DashboardActivity extends AppActivity {
                     .withEndAction(new Runnable() {
                         @Override
                         public void run() {
-                            if (networkAlertCard != null) {
+                            if (!isActivityDestroyedOrFinishing() && networkAlertCard != null) {
                                 networkAlertCard.setVisibility(View.GONE);
                                 networkAlertCard.setTranslationX(0f);
                             }
@@ -599,6 +627,7 @@ public class DashboardActivity extends AppActivity {
     }
 
     public void updateManageBadge(int activeCount) {
+        if (isActivityDestroyedOrFinishing()) return;
         new SessionPrefs(this).saveActiveManageCount(activeCount);
         BottomNavigationView bottomNav = findViewById(R.id.bottom_nav_view);
         if (bottomNav == null) return;
@@ -615,6 +644,7 @@ public class DashboardActivity extends AppActivity {
     }
 
     public void updateSelfBadge(boolean needsSelfCheckIn) {
+        if (isActivityDestroyedOrFinishing()) return;
         BottomNavigationView bottomNav = findViewById(R.id.bottom_nav_view);
         if (bottomNav == null) return;
         if (needsSelfCheckIn) {
@@ -665,7 +695,7 @@ public class DashboardActivity extends AppActivity {
 
     private void setupProjectSpinner() {
         User user = userLocalStore.getLoggedInUser();
-        final String val = user.username != null ? user.username : "";
+        final String val = (user != null && user.username != null) ? user.username : "";
         String[] val_list = UserLocalStore.parseUserInfo(val);
 
         if (val_list.length >= 4 && val_list[3] != null && !val_list[3].isEmpty()) {
@@ -718,7 +748,7 @@ public class DashboardActivity extends AppActivity {
 
     private void fetchAssignedProjectsFromServer() {
         User user = userLocalStore.getLoggedInUser();
-        final String val = user.username != null ? user.username : "";
+        final String val = (user != null && user.username != null) ? user.username : "";
         String[] val_list = UserLocalStore.parseUserInfo(val);
         String uid = val_list.length > 0 ? val_list[0] : "";
 
@@ -730,6 +760,7 @@ public class DashboardActivity extends AppActivity {
 
         JsonObjectRequest request = new JsonObjectRequest(Request.Method.GET, url, null,
             response -> {
+                if (isActivityDestroyedOrFinishing() || response == null) return;
                 try {
                     String status = response.optString("status", "");
                     if ("success".equalsIgnoreCase(status)) {

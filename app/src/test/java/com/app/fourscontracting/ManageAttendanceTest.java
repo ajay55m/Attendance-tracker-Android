@@ -779,5 +779,89 @@ public class ManageAttendanceTest {
         assertFalse("Unchecked worker 99 is allowed for Time In",
                 com.app.fourscontracting.model.domain.SiteAccessGuard.isWorkerCheckedInAtOtherSite(
                         rstScope, "99", "141", todayRecords));
+
+        // 5. OFF_DUTY outside employee with home location_id != current site or "Not Checked In" text must NOT be blocked
+        JSONObject offDutyOutside = new JSONObject();
+        offDutyOutside.put("id", "45");
+        offDutyOutside.put("name", "AJAZ");
+        offDutyOutside.put("status_code", "OFF_DUTY");
+        offDutyOutside.put("display_text", "Not Checked In");
+        offDutyOutside.put("site_name", "DF");
+        offDutyOutside.put("location_id", "16");
+        offDutyOutside.put("can_in", true);
+        offDutyOutside.put("can_out", false);
+        assertFalse("OFF_DUTY worker with other home site/location_id must NOT be blocked for Time In",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isCheckedInAtOtherSite(
+                        rstScope, new com.app.fourscontracting.model.entity.LabourEmployeeModel(offDutyOutside)));
+
+        // 6. Unpunched row (no timeIn/timeOut) or other worker's record submitted by UID 45 must NOT block worker 45
+        AttendanceRecordModel emptyRow = new AttendanceRecordModel(
+                "3001", "141", "45", "AJAZ", "DF",
+                "", "", 0.0, false, false, "", "", 1, todayKey
+        );
+        AttendanceRecordModel submittedByMgr45 = new AttendanceRecordModel(
+                "3002", "45", "38", "EMJEE KUMAR", "DF",
+                "08:00 AM", "", 0.0, true, false, "", "", 1, todayKey
+        );
+        assertFalse("Blank row and manager UID collision must NOT block worker 45",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isWorkerCheckedInAtOtherSite(
+                        rstScope, "45", "141", java.util.Arrays.asList(emptyRow, submittedByMgr45)));
+
+        // 7. Empty ManageAttendance feed for today clears stale other-site lock cache, and findOtherSiteCheckInName resolves DF
+        com.app.fourscontracting.model.domain.SiteAccessGuard.updateTodayAttendanceRecords(
+                todayKey, java.util.Collections.singletonList(dfActive));
+        assertTrue(com.app.fourscontracting.model.domain.SiteAccessGuard.isWorkerCheckedInAtOtherSiteToday(
+                rstScope, "12", "141"));
+        assertEquals("DF", com.app.fourscontracting.model.domain.SiteAccessGuard.findOtherSiteCheckInName(
+                rstScope, null, "12", "141"));
+
+        com.app.fourscontracting.model.domain.SiteAccessGuard.updateTodayAttendanceRecords(
+                todayKey, java.util.Collections.emptyList());
+        assertFalse("Empty today Manage feed must clear stale other-site block for worker 12",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isWorkerCheckedInAtOtherSiteToday(
+                        rstScope, "12", "141"));
+        assertEquals("", com.app.fourscontracting.model.domain.SiteAccessGuard.findOtherSiteCheckInName(
+                rstScope, null, "12", "141"));
+
+        // 8. Site-less punch record must NOT trigger generic "another site" lock on JASIM (18)
+        AttendanceRecordModel sitelessRecord = new AttendanceRecordModel(
+                "4001", "141", "18", "JASIM", "",
+                "09:00 AM", "", 0.0, true, false, "", "", 1, todayKey
+        );
+        assertFalse("Record without location or project site must not falsely block JASIM",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isWorkerCheckedInAtOtherSite(
+                        rstScope, "18", "141", java.util.Collections.singletonList(sitelessRecord)));
+
+        // 9. Logged-in supervisor matching excludes Gurdeep (31) without hiding worker 18
+        assertTrue(com.app.fourscontracting.model.domain.SiteAccessGuard.isSupervisorSelfWorker(
+                "31", "GURDEEP SINGH PIARA", "31", "141", "Gurdeepsinghpiara", ""));
+        assertFalse(com.app.fourscontracting.model.domain.SiteAccessGuard.isSupervisorSelfWorker(
+                "18", "JASIM", "31", "141", "Gurdeepsinghpiara", ""));
+
+        // 10. Explicit IN_OTHER with can_in=true and empty site_name still blocks,
+        // and !can_in && !can_out && !site.isEmpty() blocks even with unverified scope
+        JSONObject explicitInOtherOnly = new JSONObject();
+        explicitInOtherOnly.put("id", "77");
+        explicitInOtherOnly.put("name", "Worker In Other");
+        explicitInOtherOnly.put("status_code", "IN_OTHER");
+        explicitInOtherOnly.put("can_in", true);
+        explicitInOtherOnly.put("site_name", "");
+        assertTrue("IN_OTHER status code must block even when can_in=true and site_name is empty",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isCheckedInAtOtherSite(
+                        rstScope, new com.app.fourscontracting.model.entity.LabourEmployeeModel(explicitInOtherOnly)));
+
+        JSONObject lockedAtSiteUnverified = new JSONObject();
+        lockedAtSiteUnverified.put("id", "78");
+        lockedAtSiteUnverified.put("name", "Worker Site Lock");
+        lockedAtSiteUnverified.put("status_code", "CUSTOM");
+        lockedAtSiteUnverified.put("site_name", "RST");
+        lockedAtSiteUnverified.put("can_in", false);
+        lockedAtSiteUnverified.put("can_out", false);
+        com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope unverifiedScope =
+                new com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope(
+                        false, "", "", java.util.Collections.emptySet());
+        assertTrue("!can_in && !can_out && non-empty site must block even on unverified scope",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isCheckedInAtOtherSite(
+                        unverifiedScope, new com.app.fourscontracting.model.entity.LabourEmployeeModel(lockedAtSiteUnverified)));
     }
 }

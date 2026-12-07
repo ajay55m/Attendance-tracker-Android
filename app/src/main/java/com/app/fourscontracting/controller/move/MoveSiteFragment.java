@@ -2,6 +2,7 @@ package com.app.fourscontracting.controller.move;
 
 
 import com.app.fourscontracting.view.adapter.MoveEmployeeAdapter;
+import com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -26,6 +27,7 @@ import com.app.fourscontracting.controller.util.AppMessages;
 import com.app.fourscontracting.controller.location.LocationActivity;
 import com.app.fourscontracting.controller.location.LocationVerifyActivity;
 import com.app.fourscontracting.model.entity.Project;
+import com.app.fourscontracting.model.domain.SiteAccessGuard;
 import com.app.fourscontracting.R;
 import com.app.fourscontracting.model.session.SessionPrefs;
 import com.app.fourscontracting.model.entity.User;
@@ -60,6 +62,7 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
     private TextView tvEmpty;
     private View emptyContainer;
     private ProgressBar progress;
+    private View skeletonMoveSiteOverlay;
     private Spinner spinnerDept;
     private RecyclerView recyclerView;
 
@@ -94,6 +97,7 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
         tvEmpty = view.findViewById(R.id.tv_empty_move);
         emptyContainer = view.findViewById(R.id.empty_move_container);
         progress = view.findViewById(R.id.progress_move);
+        skeletonMoveSiteOverlay = view.findViewById(R.id.skeleton_move_site_overlay);
         spinnerDept = view.findViewById(R.id.spinner_department);
         recyclerView = view.findViewById(R.id.rv_move_employees);
 
@@ -117,6 +121,12 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
     public void onResume() {
         super.onResume();
         checkLocationSessionAndInit();
+    }
+
+    @Override
+    public void onDestroyView() {
+        SkeletonPlaceholderHelper.stopPulse(skeletonMoveSiteOverlay);
+        super.onDestroyView();
     }
 
     private boolean isNumeric(String str) {
@@ -186,11 +196,12 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
     }
 
     private void launchLocationVerifyInitialAuto() {
-        if (isVerifyAutoLaunchInFlight || LocationVerifyActivity.isVerificationActive()) {
+        Context ctx = getContext();
+        if (!isAdded() || ctx == null || isVerifyAutoLaunchInFlight || LocationVerifyActivity.isVerificationActive()) {
             return;
         }
         isVerifyAutoLaunchInFlight = true;
-        Intent intent = new Intent(requireContext(), LocationVerifyActivity.class);
+        Intent intent = new Intent(ctx, LocationVerifyActivity.class);
         intent.putExtra("IS_INITIAL_VERIFY", true);
         intent.putExtra("IS_CHANGE_SITE", false);
         intent.putExtra("AUTO_START_VERIFY", true);
@@ -199,10 +210,11 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
     }
 
     private void launchLocationVerifyManualChangeSite() {
-        if (LocationVerifyActivity.isVerificationActive()) {
+        Context ctx = getContext();
+        if (!isAdded() || ctx == null || LocationVerifyActivity.isVerificationActive()) {
             return;
         }
-        Intent intent = new Intent(requireContext(), LocationVerifyActivity.class);
+        Intent intent = new Intent(ctx, LocationVerifyActivity.class);
         intent.putExtra("IS_INITIAL_VERIFY", false);
         intent.putExtra("IS_CHANGE_SITE", true);
         intent.putExtra("AUTO_START_VERIFY", false);
@@ -211,17 +223,21 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
     }
 
     private void loadDepartments() {
-        if (progress != null) progress.setVisibility(View.VISIBLE);
-        api.fetchDepartments(requireContext(), new MoveSiteApi.DepartmentsCallback() {
+        Context ctx = getContext();
+        if (!isAdded() || ctx == null) return;
+        if (progress != null) progress.setVisibility(View.GONE);
+        SkeletonPlaceholderHelper.showSkeleton(skeletonMoveSiteOverlay, recyclerView, emptyContainer);
+        api.fetchDepartments(ctx, new MoveSiteApi.DepartmentsCallback() {
             @Override
             public void onSuccess(List<DepartmentModel> departments) {
-                if (!isAdded()) return;
+                Context cbCtx = getContext();
+                if (!isAdded() || cbCtx == null) return;
                 List<DepartmentModel> fullList = new ArrayList<>();
                 fullList.add(new DepartmentModel("", "-- Select Department --"));
                 if (departments != null) fullList.addAll(departments);
 
                 ArrayAdapter<DepartmentModel> deptAdapter = new ArrayAdapter<>(
-                        requireContext(),
+                        cbCtx,
                         android.R.layout.simple_spinner_item,
                         fullList
                 );
@@ -232,10 +248,12 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
                     spinnerDept.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                         @Override
                         public void onItemSelected(AdapterView<?> parent, View v, int position, long id) {
+                            if (position < 0 || position >= fullList.size()) return;
                             DepartmentModel sel = fullList.get(position);
                             selectedDeptId = sel.id;
-                            if (isAdded()) {
-                                new SessionPrefs(requireContext()).saveLastSelectedDepartmentId(selectedDeptId);
+                            Context selCtx = getContext();
+                            if (isAdded() && selCtx != null) {
+                                new SessionPrefs(selCtx).saveLastSelectedDepartmentId(selectedDeptId);
                             }
                             loadEmployees();
                         }
@@ -245,7 +263,7 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
                     });
 
                     // Resolve target department selection: restore history or default to Dept 5
-                    SessionPrefs session = new SessionPrefs(requireContext());
+                    SessionPrefs session = new SessionPrefs(cbCtx);
                     String targetDeptId = !TextUtils.isEmpty(selectedDeptId)
                             ? selectedDeptId
                             : session.getLastSelectedDepartmentId();
@@ -280,21 +298,26 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
 
             @Override
             public void onError(String message) {
-                if (!isAdded()) return;
+                Context errCtx = getContext();
+                if (!isAdded() || errCtx == null) return;
                 if (progress != null) progress.setVisibility(View.GONE);
+                SkeletonPlaceholderHelper.hideSkeleton(skeletonMoveSiteOverlay);
                 if (message != null && !message.contains("Missing Dept")) {
-                    Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(errCtx, message, Toast.LENGTH_SHORT).show();
                 }
             }
         });
     }
 
     private void loadEmployees() {
-        if (progress != null) progress.setVisibility(View.VISIBLE);
-        if (emptyContainer != null) emptyContainer.setVisibility(View.GONE);
+        Context ctx = getContext();
+        if (!isAdded() || ctx == null) return;
+        if (progress != null) progress.setVisibility(View.GONE);
+        SkeletonPlaceholderHelper.showSkeleton(skeletonMoveSiteOverlay, recyclerView, emptyContainer);
 
         if (TextUtils.isEmpty(selectedDeptId)) {
             if (progress != null) progress.setVisibility(View.GONE);
+            SkeletonPlaceholderHelper.hideSkeleton(skeletonMoveSiteOverlay);
             if (tvReadyCount != null) tvReadyCount.setText("0");
             if (tvMovingCount != null) tvMovingCount.setText("0");
             moveEmployeeList.clear();
@@ -304,10 +327,10 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
             return;
         }
 
-        SessionPrefs session = new SessionPrefs(requireContext());
+        SessionPrefs session = new SessionPrefs(ctx);
         String locationId = session.getLocationId();
 
-        api.fetchMoveEmployees(requireContext(), selectedDeptId, locationId, new MoveSiteApi.EmployeesCallback() {
+        api.fetchMoveEmployees(ctx, selectedDeptId, locationId, new MoveSiteApi.EmployeesCallback() {
             @Override
             public void onSuccess(List<MoveEmployeeModel> employees, String locationName, int readyCount, int movingCount) {
                 if (!isAdded()) return;
@@ -341,23 +364,29 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
                 if (adapter != null) adapter.submit(moveEmployeeList);
 
                 if (moveEmployeeList.isEmpty()) {
+                    SkeletonPlaceholderHelper.hideSkeleton(skeletonMoveSiteOverlay);
+                    if (recyclerView != null) recyclerView.setVisibility(View.GONE);
                     if (emptyContainer != null) emptyContainer.setVisibility(View.VISIBLE);
                     if (tvEmpty != null) tvEmpty.setText("No workers available for move site in this department");
                 } else {
+                    SkeletonPlaceholderHelper.hideSkeleton(skeletonMoveSiteOverlay, recyclerView);
                     if (emptyContainer != null) emptyContainer.setVisibility(View.GONE);
                 }
             }
 
             @Override
             public void onError(String message) {
-                if (!isAdded()) return;
+                Context errCtx = getContext();
+                if (!isAdded() || errCtx == null) return;
                 if (progress != null) progress.setVisibility(View.GONE);
+                SkeletonPlaceholderHelper.hideSkeleton(skeletonMoveSiteOverlay);
+                if (recyclerView != null) recyclerView.setVisibility(View.GONE);
 
                 String userFriendlyMsg = message;
                 if (message != null && (message.contains("Missing Dept") || message.toLowerCase().contains("missing"))) {
                     userFriendlyMsg = "Select a department to view move site workers";
                 } else {
-                    Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(errCtx, message, Toast.LENGTH_SHORT).show();
                 }
 
                 if (emptyContainer != null) emptyContainer.setVisibility(View.VISIBLE);
@@ -368,13 +397,14 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
 
     @Override
     public void onAction(MoveEmployeeModel employee) {
-        if (employee == null) return;
-        SessionPrefs session = new SessionPrefs(requireContext());
+        Context ctx = getContext();
+        if (employee == null || !isAdded() || ctx == null) return;
+        SessionPrefs session = new SessionPrefs(ctx);
         String actionType = employee.onMove ? "OUT" : "IN";
 
         if (!session.isLocationSessionValid()) {
-            Toast.makeText(requireContext(), AppMessages.SUPERVISOR_LOCATION_REQUIRED, Toast.LENGTH_LONG).show();
-            Intent intent = new Intent(requireContext(), LocationVerifyActivity.class);
+            Toast.makeText(ctx, AppMessages.SUPERVISOR_LOCATION_REQUIRED, Toast.LENGTH_LONG).show();
+            Intent intent = new Intent(ctx, LocationVerifyActivity.class);
             intent.putExtra("IS_INITIAL_VERIFY", false);
             intent.putExtra("IS_CHANGE_SITE", false);
             intent.putExtra("AUTO_START_VERIFY", true);
@@ -401,10 +431,19 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
         String pId = !TextUtils.isEmpty(projId) ? projId : session.getProjectId();
         String pName = getResolvedSiteName();
         String boq = session.getBoqName();
-        String projectCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
-                !TextUtils.isEmpty(boq) ? boq : pName, pId);
+        String projectCode = !TextUtils.isEmpty(boq) ? boq : pName;
+        if (projectCode != null && projectCode.contains(" - ")) {
+            projectCode = projectCode.split(" - ")[0].trim();
+        }
+        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
+            if (pId != null && !pId.isEmpty() && !com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pId) && !"Verified Site".equalsIgnoreCase(pId)) {
+                projectCode = pId.trim();
+            } else {
+                projectCode = "RST";
+            }
+        }
 
-        Intent intent = new Intent(requireContext(), LocationActivity.class);
+        Intent intent = new Intent(ctx, LocationActivity.class);
         intent.putExtra("empid", employee.id);
         if (!TextUtils.isEmpty(employee.moveId)) {
             intent.putExtra("move_id", employee.moveId);
@@ -433,7 +472,7 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
             try { effDept = Integer.parseInt(selectedDeptId.trim()); } catch (Exception ignored) {}
         }
         if (effDept <= 0) {
-            effDept = new com.app.fourscontracting.model.session.SessionManager(requireContext()).getDeptId();
+            effDept = new com.app.fourscontracting.model.session.SessionManager(ctx).getDeptId();
         }
         intent.putExtra("dept_id", effDept);
         intent.putExtra("VERIFIED", "true");
@@ -446,7 +485,14 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_CODE_SUPERVISOR_VERIFY || requestCode == REQUEST_CODE_MOVE_PUNCH) {
             isVerifyAutoLaunchInFlight = false;
-            SessionPrefs session = new SessionPrefs(requireContext());
+            Context ctx = getContext();
+            if (!isAdded() || ctx == null) {
+                return;
+            }
+            SessionPrefs session = new SessionPrefs(ctx);
+            if (resultCode == android.app.Activity.RESULT_OK) {
+                SiteAccessGuard.clearTodayAttendanceRecords();
+            }
             if (data != null && resultCode == android.app.Activity.RESULT_OK) {
                 String locId = data.getStringExtra("location_id");
                 if (TextUtils.isEmpty(locId)) locId = data.getStringExtra("project_id");
@@ -462,7 +508,7 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
                 if (tvProjectName != null) tvProjectName.setText(pName);
                 loadDepartments();
             } else {
-                Toast.makeText(requireContext(), AppMessages.SUPERVISOR_LOCATION_REQUIRED, Toast.LENGTH_LONG).show();
+                Toast.makeText(ctx, AppMessages.SUPERVISOR_LOCATION_REQUIRED, Toast.LENGTH_LONG).show();
             }
         }
     }

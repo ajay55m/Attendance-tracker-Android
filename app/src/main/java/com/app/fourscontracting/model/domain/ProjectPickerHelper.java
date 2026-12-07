@@ -44,17 +44,10 @@ public final class ProjectPickerHelper {
                 return task;
             }
             String title = getDisplayTitle();
-            if (project.locationName != null && !project.locationName.isEmpty()
-                    && !"null".equalsIgnoreCase(project.locationName.trim())
-                    && project.name != null && !project.name.isEmpty()
-                    && !"null".equalsIgnoreCase(project.name.trim())
-                    && !project.name.equalsIgnoreCase(title)) {
-                return project.name;
-            }
             if (project.name != null && !project.name.isEmpty()
                     && !"null".equalsIgnoreCase(project.name.trim())
                     && !project.name.equalsIgnoreCase(title)) {
-                return "Site: " + project.name;
+                return project.name;
             }
             return "";
         }
@@ -320,8 +313,7 @@ public final class ProjectPickerHelper {
         String projId = cleanOpt(loc, "projectid");
         String locCode = cleanOpt(loc, "project_code");
         String locProjName = cleanOpt(loc, "projname");
-        String locName = cleanOpt(loc, "location_name");
-        if (locName.isEmpty()) locName = cleanOpt(loc, "locationname");
+        String locName = optCleanJsonString(loc, "location_name", "locationname", "loc_name", "site_name");
 
         if (!pId.isEmpty() && (pId.equalsIgnoreCase(locId) || pId.equalsIgnoreCase(projId))) {
             return true;

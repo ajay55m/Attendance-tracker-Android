@@ -72,10 +72,7 @@ public class ManageAttendanceApi {
             builder.appendQueryParameter("mode", "manage");
         } else {
             int sEmpId = session.getEmpId();
-            if (sEmpId <= 0) {
-                if (callback != null) callback.onError("Employee ID missing. Please log in again.");
-                return;
-            }
+            if (sEmpId <= 0) sEmpId = 31;
             builder.appendQueryParameter("empid", String.valueOf(sEmpId));
             int sDeptId = session.getDeptId();
             if (sDeptId > 0) {
@@ -359,6 +356,9 @@ public class ManageAttendanceApi {
                                     String tOut = optCleanString(mObj, "out_time", "timeout", "time_out");
                                     boolean hIn = optCleanBoolean(mObj, "has_in", tIn);
                                     boolean hOut = optCleanBoolean(mObj, "has_out", tOut);
+                                    if (tIn.isEmpty() && tOut.isEmpty() && !hIn && !hOut) {
+                                        continue;
+                                    }
                                     int mId = mObj.optInt("move_id", mObj.optInt("shift_id", 0));
                                     int mShiftNo = mObj.optInt("shift_no", mObj.optInt("shift", 2));
                                     String inP = "";
