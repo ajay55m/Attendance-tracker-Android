@@ -88,5 +88,15 @@ public class LoginAllocationTest {
         User user = new User(json);
         assertEquals("1", user.hasProjectAllocation);
     }
+
+    @Test
+    public void testWorkLocationIdIsOnlyPopulatedWhenProvidedByServer() {
+        LoginResponse assigned = LoginResponse.fromJson(
+                "{\"status\":\"success\",\"work_location_id\":\"42\"}");
+        LoginResponse unassigned = LoginResponse.fromJson("{\"status\":\"success\"}");
+
+        assertEquals("42", assigned.work_location_id);
+        assertEquals("", unassigned.work_location_id);
+    }
 }
 

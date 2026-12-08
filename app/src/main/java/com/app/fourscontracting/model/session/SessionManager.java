@@ -61,7 +61,7 @@ public class SessionManager {
     }
 
     public int getEmpId() {
-        if (pref == null) return 31;
+        if (pref == null) return 0;
         String emp = pref.getString("empid", "");
         if (emp.isEmpty() || "0".equals(emp)) {
             emp = pref.getString("staffid", "");
@@ -70,10 +70,10 @@ public class SessionManager {
             emp = pref.getString("employee_id", "0");
         }
         try {
-            int val = Integer.parseInt(emp);
-            return val > 0 ? val : 31;
+            int val = Integer.parseInt(emp.trim());
+            return val > 0 ? val : 0;
         } catch (Exception e) {
-            return 31;
+            return 0;
         }
     }
 
@@ -91,13 +91,20 @@ public class SessionManager {
     }
 
     public int getLocationId() {
-        if (pref == null) return 12;
+        if (pref == null) return 0;
         int loc = 0;
-        try {
-            loc = Integer.parseInt(pref.getString("location_id", "0"));
-        } catch (Exception ignored) {}
-        if (loc <= 0) {
-            loc = pref.getInt("location_id", 0);
+        Object storedLocationId = pref.getAll().get("location_id");
+        if (storedLocationId instanceof Number) {
+            Number numericLocationId = (Number) storedLocationId;
+            long value = numericLocationId.longValue();
+            if (numericLocationId.doubleValue() == value && value > 0 && value <= Integer.MAX_VALUE) {
+                loc = (int) value;
+            }
+        } else if (storedLocationId instanceof String) {
+            try {
+                loc = Integer.parseInt(((String) storedLocationId).trim());
+            } catch (NumberFormatException ignored) {
+            }
         }
         if (loc <= 0 && context != null) {
             SessionPrefs sp = new SessionPrefs(context);
@@ -105,14 +112,11 @@ public class SessionManager {
                 loc = Integer.parseInt(sp.getLocationId());
             } catch (Exception ignored) {}
         }
-        if (loc <= 0) {
-            loc = 12;
-        }
         return loc;
     }
 
     public int getDeptId() {
-        if (pref == null) return 5;
+        if (pref == null) return 0;
         int d = pref.getInt("dept_id", 0);
         if (d <= 0) {
             String s = pref.getString("dept_id_str", "");
@@ -124,9 +128,6 @@ public class SessionManager {
         }
         if (d <= 0 && context != null) {
             d = new UserLocalStore(context).getDeptId();
-        }
-        if (d <= 0) {
-            d = 5;
         }
         return d;
     }
