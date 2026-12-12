@@ -54,19 +54,9 @@ public class SlideshowFragment extends Fragment {
         bindData();
 
         if (btnRefreshList != null) {
-            btnRefreshList.setOnClickListener(v -> {
-                android.content.Context ctx = getContext();
-                if (!isAdded() || ctx == null) return;
-                com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.showSkeleton(
-                        skeletonSlideshowOverlay, llSlideshowContent);
-                v.postDelayed(() -> {
-                    if (!isAdded() || getContext() == null) return;
-                    bindData();
-                    com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper.hideSkeleton(
-                            skeletonSlideshowOverlay, llSlideshowContent);
-                    Toast.makeText(getContext(), "Approval list refreshed", Toast.LENGTH_SHORT).show();
-                }, 250L);
-            });
+            btnRefreshList.setText("APPROVAL API UNAVAILABLE");
+            btnRefreshList.setEnabled(false);
+            btnRefreshList.setOnClickListener(null);
         }
     }
 
@@ -87,9 +77,9 @@ public class SlideshowFragment extends Fragment {
             tvApprovalSiteName.setText(TextUtils.isEmpty(pName) ? "Verified Site" : pName);
         }
 
-        if (tvPendingCount != null) tvPendingCount.setText("0");
-        if (tvApprovedCount != null) tvApprovedCount.setText("0");
-        if (tvRejectedCount != null) tvRejectedCount.setText("0");
+        if (tvPendingCount != null) tvPendingCount.setText("--");
+        if (tvApprovedCount != null) tvApprovedCount.setText("--");
+        if (tvRejectedCount != null) tvRejectedCount.setText("--");
     }
 
     public void refreshData() {

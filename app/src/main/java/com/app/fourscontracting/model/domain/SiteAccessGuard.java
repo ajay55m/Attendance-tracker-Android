@@ -153,12 +153,7 @@ public final class SiteAccessGuard {
         String cleanRaw = cleanValue(rawLocationId);
         String cleanFallback = cleanValue(fallbackProjectOrName);
 
-        // If rawLocationId is numeric AND cachedLocations maps cleanFallback to a
-        // different site ID
-        // (for instance when project_id "1" was accidentally stored while verified site
-        // is "RST" -> 12),
-        // prefer the matching site LocationModel ID unless rawLocationId itself matches
-        // cleanFallback.
+        // Prefer a cached location match when the numeric ID conflicts with the selected site.
         if (!cleanRaw.isEmpty() && !"0".equals(cleanRaw) && isNumeric(cleanRaw)) {
             if (cachedLocations != null && !cleanFallback.isEmpty()) {
                 boolean rawMatchesFallback = false;
@@ -284,7 +279,16 @@ public final class SiteAccessGuard {
         String rProjName = cleanValue(recProjName);
 
         if (!rLocId.isEmpty() && !"0".equals(rLocId) && !scope.verifiedLocationId.isEmpty()) {
-            return sameId(rLocId, scope.verifiedLocationId);
+            if (sameId(rLocId, scope.verifiedLocationId)) {
+                return true;
+            }
+            if (isNumeric(rLocId)) {
+                return false;
+            }
+        }
+
+        if (matchesAliasOrParts(rLocId, scope.verifiedSiteAliases)) {
+            return true;
         }
 
         if (matchesAliasOrParts(rLocName, scope.verifiedSiteAliases)) {
@@ -294,6 +298,14 @@ public final class SiteAccessGuard {
             return true;
         }
         return false;
+    }
+
+    public static boolean isSameLocationId(String firstLocationId, String secondLocationId) {
+        String first = cleanValue(firstLocationId);
+        String second = cleanValue(secondLocationId);
+        return !first.isEmpty() && !"0".equals(first)
+                && !second.isEmpty() && !"0".equals(second)
+                && sameId(first, second);
     }
 
     public static boolean isAllocatedProjectAtVerifiedSite(VerifiedSiteScope scope, AllocatedProjectModel project) {

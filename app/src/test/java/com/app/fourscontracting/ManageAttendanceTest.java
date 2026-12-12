@@ -81,6 +81,53 @@ public class ManageAttendanceTest {
     }
 
     @Test
+    public void testBreakMinutesAndNullableLocationBreak() {
+        AttendanceRecordModel attendance = new AttendanceRecordModel(
+                "101", "John", "Site A", "08:00:00", "", 0, true, false, "in.jpg", ""
+        );
+        assertNull(attendance.getLocationBreakMinutes());
+        attendance.setBreakMinutes(30);
+        attendance.setLocationBreakMinutes(0);
+        assertEquals(30, attendance.getBreakMinutes());
+        assertEquals(Integer.valueOf(0), attendance.getLocationBreakMinutes());
+
+        MoveRecordModel move = new MoveRecordModel(
+                "201", "John", "Site B", "09:00:00", "", true, false, "in.jpg", ""
+        );
+        move.setBreakMinutes(15);
+        move.setLocationBreakMinutes(null);
+        assertEquals(15, move.getBreakMinutes());
+        assertNull(move.getLocationBreakMinutes());
+    }
+
+    @Test
+    public void testOnlySupervisorWhoCheckedInWorkerCanCheckOut() {
+        AttendanceRecordModel record = new AttendanceRecordModel(
+                "101", "85", "301", "John", "Site A",
+                "08:00:00", "", 0.0, true, false, "in.jpg", ""
+        );
+
+        assertTrue(record.wasCheckedInBy("85"));
+        assertTrue(record.wasCheckedInBy("101", "85"));
+        assertFalse(record.wasCheckedInBy("101"));
+        assertFalse(record.wasCheckedInBy("101", "102"));
+        assertFalse(record.wasCheckedInBy(""));
+        assertFalse(record.wasCheckedInBy(null));
+    }
+
+    @Test
+    public void testCreatedByUserCanCheckOutWhenFeedOwnerIdIsDifferent() {
+        AttendanceRecordModel record = new AttendanceRecordModel(
+                "101", "legacy-owner", "301", "John", "Site A",
+                "08:00:00", "", 0.0, true, false, "in.jpg", ""
+        );
+        record.setCreatedByUserId("85");
+
+        assertTrue(record.wasCheckedInBy("85", "0"));
+        assertFalse(record.wasCheckedInBy("86", "0"));
+    }
+
+    @Test
     public void testMoveRecordModel_activeState() {
         MoveRecordModel activeMove = new MoveRecordModel(
                 "201", "Alex", "Site Move 1", "10:30:00", "", true, false, "move_in.jpg", ""
@@ -660,6 +707,20 @@ public class ManageAttendanceTest {
         assertTrue(AttendanceRecordModel.isDateBeforeToday("2020-01-01"));
         assertTrue(AttendanceRecordModel.isDateBeforeToday("01-01-2020"));
         assertFalse(AttendanceRecordModel.isDateBeforeToday("2099-12-31"));
+
+        java.util.Calendar dubaiToday = java.util.Calendar.getInstance(
+                java.util.TimeZone.getTimeZone("Asia/Dubai"));
+        String today = String.format(java.util.Locale.US, "%04d-%02d-%02d",
+                dubaiToday.get(java.util.Calendar.YEAR),
+                dubaiToday.get(java.util.Calendar.MONTH) + 1,
+                dubaiToday.get(java.util.Calendar.DAY_OF_MONTH));
+        assertTrue(AttendanceRecordModel.isDateToday(today));
+        dubaiToday.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        String yesterday = String.format(java.util.Locale.US, "%04d-%02d-%02d",
+                dubaiToday.get(java.util.Calendar.YEAR),
+                dubaiToday.get(java.util.Calendar.MONTH) + 1,
+                dubaiToday.get(java.util.Calendar.DAY_OF_MONTH));
+        assertFalse(AttendanceRecordModel.isDateToday(yesterday));
     }
 
     @Test
@@ -701,9 +762,15 @@ public class ManageAttendanceTest {
         assertTrue("Project code alias of verified site must be allowed",
                 com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
                         shaabScope, "", "", "FSCO/BCC/26/543"));
+        assertTrue("Non-numeric location code matching the verified site must be allowed",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
+                        rstScope, "RST", "", "RST"));
         assertFalse("Different site Shaab Car Parking must be hidden",
                 com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
                         shaabScope, "11", "Shaab Car Parking", "FSCO/ECP/26/559"));
+        assertFalse("Explicit numeric location mismatch must remain blocked",
+                com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
+                        rstScope, "13", "RST", "RST"));
 
         // Unverified session hides all records
         com.app.fourscontracting.model.domain.SiteAccessGuard.VerifiedSiteScope unverifiedScope =
@@ -711,6 +778,18 @@ public class ManageAttendanceTest {
                         false, "", "", java.util.Collections.emptySet());
         assertFalse(com.app.fourscontracting.model.domain.SiteAccessGuard.isRecordAtVerifiedSite(
                 unverifiedScope, "12", "RST", "RST"));
+    }
+
+    @Test
+    public void testCheckoutRequiresExactCheckInLocationId() {
+        assertTrue(com.app.fourscontracting.model.domain.SiteAccessGuard
+                .isSameLocationId("12", "12"));
+        assertTrue(com.app.fourscontracting.model.domain.SiteAccessGuard
+                .isSameLocationId("012", "12"));
+        assertFalse(com.app.fourscontracting.model.domain.SiteAccessGuard
+                .isSameLocationId("12", "13"));
+        assertFalse(com.app.fourscontracting.model.domain.SiteAccessGuard
+                .isSameLocationId("12", ""));
     }
 
     @Test

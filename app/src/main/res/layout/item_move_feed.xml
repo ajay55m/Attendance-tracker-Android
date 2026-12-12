@@ -100,7 +100,7 @@
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
                     android:paddingVertical="6dp"
-                    android:text="MOVE OUT"
+                    android:text="CHECK OUT"
                     android:textAllCaps="true"
                     android:textColor="#FFFFFF"
                     android:textSize="10sp"

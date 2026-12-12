@@ -587,7 +587,7 @@ public class ManageMoveSiteFragment extends Fragment
             projectCode = projectCode.split(" - ")[0].trim();
         }
         if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
-            projectCode = "RST";
+            projectCode = "";
         }
 
         Intent intent = new Intent(context, LocationActivity.class);

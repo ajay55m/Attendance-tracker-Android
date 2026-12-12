@@ -11,10 +11,10 @@ public class LocationModel {
     public double latitude;
     public double longitude;
 
-    @SerializedName(value = "max_latitude", alternate = {"max_lat"})
+    @SerializedName(value = "max_latitude", alternate = {"max-latitude", "max_lat"})
     public double max_latitude;
 
-    @SerializedName(value = "max_longtitude", alternate = {"max_longitude", "max_lng"})
+    @SerializedName(value = "max_longtitude", alternate = {"max_longitude", "max-longitude", "max_lng"})
     public double max_longtitude;
 
     public int break_hours;

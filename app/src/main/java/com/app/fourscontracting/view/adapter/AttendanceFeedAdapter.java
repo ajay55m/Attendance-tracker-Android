@@ -2,6 +2,7 @@ package com.app.fourscontracting.view.adapter;
 
 
 import com.app.fourscontracting.model.api.ApiConfig;
+import com.app.fourscontracting.model.domain.SiteAccessGuard;
 import com.app.fourscontracting.model.entity.AttendanceRecordModel;
 import com.app.fourscontracting.view.helper.ImageLoaderHelper;
 import android.content.Context;
@@ -36,6 +37,7 @@ public class AttendanceFeedAdapter extends RecyclerView.Adapter<AttendanceFeedAd
     private final List<AttendanceRecordModel> list = new ArrayList<>();
     private final Listener listener;
     private boolean checkOutActionEnabled = true;
+    private String checkoutSupervisorUid = "";
 
     public AttendanceFeedAdapter(Listener listener) {
         this(listener, true);
@@ -48,6 +50,11 @@ public class AttendanceFeedAdapter extends RecyclerView.Adapter<AttendanceFeedAd
 
     public void setCheckOutActionEnabled(boolean checkOutActionEnabled) {
         this.checkOutActionEnabled = checkOutActionEnabled;
+        notifyDataSetChanged();
+    }
+
+    public void setCheckoutSupervisorUid(String supervisorUid) {
+        checkoutSupervisorUid = supervisorUid != null ? supervisorUid.trim() : "";
         notifyDataSetChanged();
     }
 
@@ -110,7 +117,9 @@ public class AttendanceFeedAdapter extends RecyclerView.Adapter<AttendanceFeedAd
                     holder.btnCheckOut.setVisibility(View.GONE);
                     holder.btnCheckOut.setOnClickListener(null);
                 }
-            } else if (checkOutActionEnabled && hasValidWorkerTarget && item.canCheckOut()) {
+            } else if (checkOutActionEnabled && hasValidWorkerTarget && item.canCheckOut()
+                    && isCheckedInByCurrentSupervisor(context, item)
+                    && isAtCurrentVerifiedLocation(context, item)) {
                 // Today active punch with action enabled (e.g. Manage Attendance workers)
                 holder.tvStatusPill.setText("ACTIVE");
                 holder.tvStatusPill.setBackgroundResource(R.drawable.bg_luxury_status_active);
@@ -144,7 +153,7 @@ public class AttendanceFeedAdapter extends RecyclerView.Adapter<AttendanceFeedAd
         }
 
         // Break Button State
-        boolean tookBreak = item.getBreakHours() > 0;
+        boolean tookBreak = item.getBreakMinutes() > 0;
         if (tookBreak) {
             holder.btnBreakStatus.setBackgroundResource(R.drawable.bg_break_btn_active);
             holder.tvBreakLabel.setText("Break Taken");
@@ -234,6 +243,24 @@ public class AttendanceFeedAdapter extends RecyclerView.Adapter<AttendanceFeedAd
             projName = "Assigned Site";
         }
         holder.tvProjName.setText(projName);
+    }
+
+    private boolean isAtCurrentVerifiedLocation(Context context, AttendanceRecordModel record) {
+        if (context == null || record == null) return false;
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(context);
+        return SiteAccessGuard.isRecordAtVerifiedSite(
+                scope, record.getLocationId(), record.getLocationName(), record.getProjName());
+    }
+
+    private boolean isCheckedInByCurrentSupervisor(Context context, AttendanceRecordModel record) {
+        if (record == null) return false;
+        if (record.wasCheckedInBy(checkoutSupervisorUid)) return true;
+        if (context == null) return false;
+        com.app.fourscontracting.model.session.SessionManager session =
+                new com.app.fourscontracting.model.session.SessionManager(context);
+        return record.wasCheckedInBy(
+                session.getUid() > 0 ? String.valueOf(session.getUid()) : "",
+                session.getEmpId() > 0 ? String.valueOf(session.getEmpId()) : "");
     }
 
     @Override

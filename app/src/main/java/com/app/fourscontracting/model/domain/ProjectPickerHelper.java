@@ -166,13 +166,8 @@ public final class ProjectPickerHelper {
             double lon = loc.isNull("longitude") ? 0.0 : loc.optDouble("longitude", 0.0);
             if (Double.isNaN(lat) || Double.isNaN(lon) || (Math.abs(lat) < 0.0001 && Math.abs(lon) < 0.0001)) continue;
 
-            double maxLat = loc.isNull("max_latitude") ? 0.0 : loc.optDouble("max_latitude", 0.0);
-            double maxLon = loc.isNull("max_longtitude") ? 0.0 : loc.optDouble("max_longtitude", 0.0);
-            if (Double.isNaN(maxLat)) maxLat = 0.0;
-            if (Double.isNaN(maxLon) || maxLon == 0.0) {
-                maxLon = loc.isNull("max_longitude") ? 0.0 : loc.optDouble("max_longitude", 0.0);
-                if (Double.isNaN(maxLon)) maxLon = 0.0;
-            }
+            double maxLat = optMaxLatitude(loc);
+            double maxLon = optMaxLongitude(loc);
 
             double targetLat = (maxLat != 0.0 && maxLon != 0.0) ? (lat + maxLat) / 2.0 : lat;
             double targetLon = (maxLat != 0.0 && maxLon != 0.0) ? (lon + maxLon) / 2.0 : lon;
@@ -183,6 +178,26 @@ public final class ProjectPickerHelper {
             }
         }
         return minDist;
+    }
+
+    public static double optMaxLatitude(JSONObject obj) {
+        return optCoordinateDouble(obj, "max_latitude", "max-latitude", "max_lat");
+    }
+
+    public static double optMaxLongitude(JSONObject obj) {
+        return optCoordinateDouble(obj, "max_longtitude", "max_longitude", "max-longitude", "max_lng");
+    }
+
+    public static double optCoordinateDouble(JSONObject obj, String... keys) {
+        if (obj == null || keys == null) return 0.0;
+        for (String key : keys) {
+            if (key == null || !obj.has(key) || obj.isNull(key)) continue;
+            double val = obj.optDouble(key, 0.0);
+            if (!Double.isNaN(val) && val != 0.0) {
+                return val;
+            }
+        }
+        return 0.0;
     }
 
     public static String optCleanJsonString(JSONObject obj, String... keys) {

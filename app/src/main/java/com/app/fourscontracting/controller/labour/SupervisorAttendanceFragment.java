@@ -454,6 +454,14 @@ public class SupervisorAttendanceFragment extends Fragment
         // 1. Move/Shift records history & active move detection
         List<MoveRecordModel> moveList = new ArrayList<>();
         MoveRecordModel activeMove = null;
+        String parentAttendanceDate = "";
+        if (res.own_attendance != null) {
+            parentAttendanceDate = !TextUtils.isEmpty(res.own_attendance.date) ? res.own_attendance.date
+                    : !TextUtils.isEmpty(res.own_attendance.attendance_date) ? res.own_attendance.attendance_date
+                    : !TextUtils.isEmpty(res.own_attendance.punch_date) ? res.own_attendance.punch_date
+                    : !TextUtils.isEmpty(res.own_attendance.created_date) ? res.own_attendance.created_date : "";
+        }
+        if (TextUtils.isEmpty(parentAttendanceDate)) parentAttendanceDate = res.date;
         if (res.own_move_records != null) {
             String parentAttId = (res.own_attendance != null && res.own_attendance.attend_id > 0)
                     ? String.valueOf(res.own_attendance.attend_id)
@@ -461,6 +469,10 @@ public class SupervisorAttendanceFragment extends Fragment
             for (ManageAttendanceResponse.OwnMoveRecord mr : res.own_move_records) {
                 String mAttId = (mr.attendance_id > 0) ? String.valueOf(mr.attendance_id) : parentAttId;
                 int sNo = mr.shift_no > 0 ? mr.shift_no : (moveList.size() + 2);
+                String moveDate = !TextUtils.isEmpty(mr.date) ? mr.date
+                        : !TextUtils.isEmpty(mr.attendance_date) ? mr.attendance_date
+                        : !TextUtils.isEmpty(mr.punch_date) ? mr.punch_date
+                        : !TextUtils.isEmpty(mr.created_date) ? mr.created_date : parentAttendanceDate;
                 MoveRecordModel m = new MoveRecordModel(
                         String.valueOf(mr.move_id),
                         mAttId,
@@ -473,10 +485,14 @@ public class SupervisorAttendanceFragment extends Fragment
                         mr.has_out,
                         mr.in_photo_url,
                         mr.out_photo_url,
-                        sNo
+                        sNo,
+                        moveDate
                 );
+                m.setBreakMinutes(mr.break_hours);
+                m.setLocationBreakHours(mr.location_break_hours);
                 moveList.add(m);
-                if (m.isActive() && activeMove == null) {
+                if (m.isActive() && (TextUtils.isEmpty(m.getDate())
+                        || AttendanceRecordModel.isDateToday(m.getDate())) && activeMove == null) {
                     activeMove = m;
                 }
             }
@@ -505,7 +521,7 @@ public class SupervisorAttendanceFragment extends Fragment
             String outPhoto = !TextUtils.isEmpty(res.own_attendance.out_photo_url) ? res.own_attendance.out_photo_url : "";
 
             if (hasIn || !TextUtils.isEmpty(inTimeStr)) {
-                String recordDate = (res != null && !TextUtils.isEmpty(res.date)) ? res.date : "";
+                String recordDate = parentAttendanceDate;
                 AttendanceRecordModel shift1Record = new AttendanceRecordModel(
                         aId,
                         uId,
@@ -522,6 +538,7 @@ public class SupervisorAttendanceFragment extends Fragment
                         1,
                         recordDate
                 );
+                shift1Record.setLocationBreakHours(res.own_attendance.location_break_hours);
                 currentSelfRecord = shift1Record;
 
                 if (isHistoryDateToday()) {
@@ -537,11 +554,12 @@ public class SupervisorAttendanceFragment extends Fragment
             currentSelfRecord = null;
         }
 
-        boolean isResponsePastDate = (res != null && !TextUtils.isEmpty(res.date) && AttendanceRecordModel.isDateBeforeToday(res.date));
-        boolean isShift1Completed = hasIn && hasOut;
-        boolean isShift1Active = hasIn && !hasOut && !isResponsePastDate;
+        String attendanceDate = currentSelfRecord != null ? currentSelfRecord.getDate() : "";
+        boolean isResponseToday = TextUtils.isEmpty(attendanceDate) || AttendanceRecordModel.isDateToday(attendanceDate);
+        boolean isShift1Completed = hasIn && hasOut && isResponseToday;
+        boolean isShift1Active = hasIn && !hasOut && isResponseToday;
 
-        boolean hasCheckedInToday = (hasIn && !isResponsePastDate) || (activeMove != null && activeMove.isActive());
+        boolean hasCheckedInToday = (hasIn && isResponseToday) || (activeMove != null && activeMove.isActive());
         if (sessionPrefs != null) {
             sessionPrefs.saveSelfAttendanceStatus(hasCheckedInToday, isShift1Completed);
         }
@@ -1051,9 +1069,8 @@ public class SupervisorAttendanceFragment extends Fragment
         if (projectCode != null && projectCode.contains(" - ")) {
             projectCode = projectCode.split(" - ")[0].trim();
         }
-        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
-            projectCode = "RST";
-        }
+        if ("Verified Site".equalsIgnoreCase(projectCode)
+                || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) projectCode = "";
         intent.putExtra("project_id", projectCode);
         intent.putExtra("project_code", projectCode);
         intent.putExtra("departmentid", projectCode);
@@ -1161,6 +1178,7 @@ public class SupervisorAttendanceFragment extends Fragment
                         1,
                         historyDate
                 );
+                shift1Record.setLocationBreakHours(res.own_attendance.location_break_hours);
                 historyList.add(shift1Record);
             }
         }
@@ -1173,7 +1191,7 @@ public class SupervisorAttendanceFragment extends Fragment
             for (ManageAttendanceResponse.OwnMoveRecord mr : res.own_move_records) {
                 String mAttId = (mr.attendance_id > 0) ? String.valueOf(mr.attendance_id) : parentAttId;
                 int sNo = mr.shift_no > 0 ? mr.shift_no : (moveHistoryList.size() + 2);
-                moveHistoryList.add(new MoveRecordModel(
+                MoveRecordModel moveRecord = new MoveRecordModel(
                         String.valueOf(mr.move_id),
                         mAttId,
                         String.valueOf(res.empid),
@@ -1187,7 +1205,10 @@ public class SupervisorAttendanceFragment extends Fragment
                         mr.out_photo_url,
                         sNo,
                         historyDate
-                ));
+                );
+                moveRecord.setBreakMinutes(mr.break_hours);
+                moveRecord.setLocationBreakHours(mr.location_break_hours);
+                moveHistoryList.add(moveRecord);
             }
         }
 
@@ -1233,7 +1254,7 @@ public class SupervisorAttendanceFragment extends Fragment
                                 displayName = !TextUtils.isEmpty(supervisorName) ? supervisorName : "Supervisor #" + supervisorUid;
                             }
                             String rDate = !TextUtils.isEmpty(r.getDate()) ? r.getDate() : fallbackHistoryDate;
-                            historyList.add(new AttendanceRecordModel(
+                            AttendanceRecordModel historyRecord = new AttendanceRecordModel(
                                     r.getAttendId(),
                                     r.getUserId(),
                                     r.getEmpId(),
@@ -1241,14 +1262,16 @@ public class SupervisorAttendanceFragment extends Fragment
                                     r.getProjName(),
                                     r.getTimeIn(),
                                     r.getTimeOut(),
-                                    r.getBreakHours(),
+                                    r.getBreakMinutes(),
                                     r.isHasIn(),
                                     r.isHasOut(),
                                     r.getInPhotoUrl(),
                                     r.getOutPhotoUrl(),
                                     1,
                                     rDate
-                            ));
+                            );
+                            historyRecord.setLocationBreakHours(r.getLocationBreakHours());
+                            historyList.add(historyRecord);
                         }
                     }
                 }
@@ -1478,7 +1501,9 @@ public class SupervisorAttendanceFragment extends Fragment
         String sEmpId = String.valueOf(sm.getEmpId());
         if (sEmpId.equals("0")) sEmpId = sUid;
 
-        String selfAttendId = (currentSelfRecord != null && !TextUtils.isEmpty(currentSelfRecord.getAttendId()))
+        boolean isCheckout = "OUT".equalsIgnoreCase(punchType);
+        String selfAttendId = (isCheckout && currentSelfRecord != null
+                && !TextUtils.isEmpty(currentSelfRecord.getAttendId()))
                 ? currentSelfRecord.getAttendId() : "";
 
         if (!sessionPrefs.isLocationSessionValid()) {
@@ -1495,7 +1520,7 @@ public class SupervisorAttendanceFragment extends Fragment
         intent.putExtra("uid", sUid);
         intent.putExtra("emp_name", !TextUtils.isEmpty(supervisorName) ? supervisorName : "Supervisor");
         intent.putExtra("type", punchType);
-        if (currentSelfRecord != null && !TextUtils.isEmpty(currentSelfRecord.getDate())) {
+        if (isCheckout && currentSelfRecord != null && !TextUtils.isEmpty(currentSelfRecord.getDate())) {
             intent.putExtra("attend_date", currentSelfRecord.getDate());
         }
         if (!TextUtils.isEmpty(selfAttendId)) {
@@ -1508,13 +1533,10 @@ public class SupervisorAttendanceFragment extends Fragment
         if (pName != null && pName.contains(" - ")) {
             pName = pName.split(" - ")[0].trim();
         }
-        if (pName == null || pName.isEmpty() || "Verified Site".equalsIgnoreCase(pName) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pName)) {
-            pName = "RST";
-        }
+        if ("Verified Site".equalsIgnoreCase(pName)
+                || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pName)) pName = "";
         String targetLocId = !TextUtils.isEmpty(locationId) ? locationId : sessionPrefs.getLocationId();
-        if (targetLocId == null || targetLocId.isEmpty() || "0".equals(targetLocId)) {
-            targetLocId = "12";
-        }
+        if ("0".equals(targetLocId)) targetLocId = "";
         intent.putExtra("project_id", pName);
         intent.putExtra("project_code", pName);
         intent.putExtra("departmentid", pName);
@@ -1694,9 +1716,8 @@ public class SupervisorAttendanceFragment extends Fragment
         if (projectCode != null && projectCode.contains(" - ")) {
             projectCode = projectCode.split(" - ")[0].trim();
         }
-        if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode) || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
-            projectCode = "RST";
-        }
+        if ("Verified Site".equalsIgnoreCase(projectCode)
+                || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) projectCode = "";
 
         Intent intent = new Intent(context, com.app.fourscontracting.controller.location.LocationActivity.class);
         intent.putExtra("empid", targetWorkerId);
@@ -1738,7 +1759,7 @@ public class SupervisorAttendanceFragment extends Fragment
         View btnCancel = dialog.findViewById(R.id.btn_cancel_break);
         View btnSave = dialog.findViewById(R.id.btn_save_break);
 
-        boolean currentBreak = record.getBreakHours() > 0;
+        boolean currentBreak = record.getBreakMinutes() > 0;
         if (cbBreak != null) {
             cbBreak.setChecked(currentBreak);
         }
@@ -1755,13 +1776,14 @@ public class SupervisorAttendanceFragment extends Fragment
                 }
                 boolean isChecked = cbBreak.isChecked();
                 btnSave.setEnabled(false);
-                api.updateBreakStatus(getContext(), record.getAttendId(), isChecked, new ManageAttendanceApi.BreakUpdateCallback() {
+                api.updateBreakStatus(getContext(), record.getAttendId(), isChecked, getSupervisorUid(),
+                        new ManageAttendanceApi.BreakUpdateCallback() {
                     @Override
-                    public void onSuccess(String attendId, double updatedBreakHours) {
+                    public void onSuccess(int updatedBreakMinutes) {
                         if (!isAdded() || getContext() == null) return;
                         btnSave.setEnabled(true);
                         dialog.dismiss();
-                        record.setBreakHours(updatedBreakHours);
+                        record.setBreakMinutes(updatedBreakMinutes);
                         if (historyAdapter != null) {
                             historyAdapter.notifyDataSetChanged();
                         }

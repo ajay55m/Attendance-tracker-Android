@@ -16,6 +16,8 @@ public class MoveRecordModel {
     private String date = "";
     private String locationId = "";
     private String locationName = "";
+    private int breakMinutes;
+    private Integer locationBreakHours;
 
     public MoveRecordModel(String moveId, String firstName, String projName, String inTime,
                            String outTime, boolean hasIn, boolean hasOut,
@@ -164,6 +166,31 @@ public class MoveRecordModel {
 
     public void setLocationName(String locationName) {
         this.locationName = cleanMeta(locationName);
+    }
+
+    public int getBreakMinutes() {
+        return breakMinutes;
+    }
+
+    public void setBreakMinutes(int breakMinutes) {
+        this.breakMinutes = Math.max(0, breakMinutes);
+    }
+
+    public Integer getLocationBreakHours() {
+        return locationBreakHours;
+    }
+
+    public Integer getLocationBreakMinutes() {
+        return locationBreakHours;
+    }
+
+    public void setLocationBreakHours(Integer locationBreakHours) {
+        this.locationBreakHours = locationBreakHours != null && locationBreakHours >= 0
+                ? locationBreakHours : null;
+    }
+
+    public void setLocationBreakMinutes(Integer locationBreakMinutes) {
+        setLocationBreakHours(locationBreakMinutes);
     }
 
     private static String cleanMeta(String val) {

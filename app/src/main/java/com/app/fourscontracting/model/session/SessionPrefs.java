@@ -152,8 +152,14 @@ public final class SessionPrefs {
         String validId = (locationId != null && !locationId.trim().isEmpty())
                 ? locationId.trim()
                 : getProjectId();
-        if (TextUtils.isEmpty(validId)) {
-            validId = "1";
+        if (TextUtils.isEmpty(validId) || "0".equals(validId.trim())) {
+            prefs.edit()
+                    .remove(KEY_LOCATION_ID)
+                    .remove(KEY_LOCATION_TIME)
+                    .remove(KEY_TOKEN)
+                    .remove(KEY_TOKEN_TIME)
+                    .apply();
+            return;
         }
         prefs.edit()
                 .putString(KEY_TOKEN, secureToken != null ? secureToken : "")

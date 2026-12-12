@@ -9,6 +9,7 @@ public class ManageAttendanceResponse {
     public int empid;
     public int dept_id;
     public int location_id;
+    public Integer location_break_hours;
     public String next_action;
 
     public OwnAttendance own_attendance;
@@ -30,6 +31,7 @@ public class ManageAttendanceResponse {
         public String timeout;
         public int total_minutes;
         public int break_hours;
+        public Integer location_break_hours;
         public String attendance_code;
         public int is_from_app;
         public String approval_status;
@@ -41,6 +43,10 @@ public class ManageAttendanceResponse {
         public String out_time;
         public String in_photo_url;
         public String out_photo_url;
+        public String date;
+        public String attendance_date;
+        public String punch_date;
+        public String created_date;
     }
 
     public static class OwnMoveRecord {
@@ -48,6 +54,8 @@ public class ManageAttendanceResponse {
         public int shift_id;
         public int shift_no;
         public int attendance_id;
+        public int break_hours;
+        public Integer location_break_hours;
         public String in_time;
         public String out_time;
         public String in_at;
@@ -59,6 +67,10 @@ public class ManageAttendanceResponse {
         public String in_photo_url;
         public String out_photo_url;
         public String next_action;
+        public String date;
+        public String attendance_date;
+        public String punch_date;
+        public String created_date;
     }
 
     public static class WorkerRecord {
@@ -70,6 +82,7 @@ public class ManageAttendanceResponse {
         public String timeout;
         public int total_minutes;
         public int break_hours;
+        public Integer location_break_hours;
         public int is_from_app;
         public String approval_status;
         public String projname;
@@ -97,6 +110,7 @@ public class ManageAttendanceResponse {
         public String in_at;
         public String out_at;
         public int break_hours;
+        public Integer location_break_hours;
         public int is_from_app;
         public String projname;
         public int projectid;

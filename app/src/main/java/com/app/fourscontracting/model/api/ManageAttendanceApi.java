@@ -33,7 +33,7 @@ public class ManageAttendanceApi {
     }
 
     public interface BreakUpdateCallback {
-        void onSuccess(String attendId, double updatedBreakHours);
+        void onSuccess(int updatedBreakMinutes);
         void onError(String message);
     }
 
@@ -72,8 +72,9 @@ public class ManageAttendanceApi {
             builder.appendQueryParameter("mode", "manage");
         } else {
             int sEmpId = session.getEmpId();
-            if (sEmpId <= 0) sEmpId = 31;
-            builder.appendQueryParameter("empid", String.valueOf(sEmpId));
+            if (sEmpId > 0) {
+                builder.appendQueryParameter("empid", String.valueOf(sEmpId));
+            }
             int sDeptId = session.getDeptId();
             if (sDeptId > 0) {
                 builder.appendQueryParameter("dept_id", String.valueOf(sDeptId));
@@ -226,7 +227,7 @@ public class ManageAttendanceApi {
                                         projNameVal,
                                         timeInVal,
                                         timeOutVal,
-                                        ownObj.optDouble("break_hours", 0.0),
+                                        ownObj.optInt("break_hours", 0),
                                         ownObj.optBoolean("has_in", !timeInVal.isEmpty() && !"--".equals(timeInVal)),
                                         ownObj.optBoolean("has_out", !timeOutVal.isEmpty() && !"--".equals(timeOutVal)),
                                         inPhoto,
@@ -236,6 +237,7 @@ public class ManageAttendanceApi {
                                 );
                                 ownModel.setLocationId(optCleanString(ownObj, "location_id", "loc_id", "locationid", "matched_loc_id"));
                                 ownModel.setLocationName(optCleanString(ownObj, "location_name", "locationname", "loc_name", "site_name"));
+                                ownModel.setLocationBreakHours(optNullableInteger(ownObj, "location_break_hours"));
                                 ownModel.setEmpNo(optCleanString(ownObj, "employee_number", "emp_no", "employee_no"));
                                 attendanceRecords.add(ownModel);
                             }
@@ -252,7 +254,8 @@ public class ManageAttendanceApi {
                                 if (rObj != null) {
                                     String attendIdVal = optCleanString(rObj, "attend_id", "attendance_id", "attendance_record_id", "attendanceid", "record_id");
                                     String empIdVal = resolveWorkerId(rObj, uid);
-                                    String userIdVal = optCleanString(rObj, "userid", "user_id", "subadmin_id", "manager_uid");
+                                    String userIdVal = optCleanString(rObj, "userid", "user_id", "subadmin_id", "manager_uid", "manager_id", "supervisor_id");
+                                    String createdByUserIdVal = optCleanNestedString(rObj, "created_by_user_id");
                                     String uidVal = optCleanString(rObj, "uid");
                                     String idVal = optCleanString(rObj, "id");
 
@@ -321,7 +324,7 @@ public class ManageAttendanceApi {
                                             projNameVal,
                                             timeInVal,
                                             timeOutVal,
-                                            rObj.optDouble("break_hours", 0.0),
+                                            rObj.optInt("break_hours", 0),
                                             hasIn,
                                             hasOut,
                                             inPhoto,
@@ -331,7 +334,9 @@ public class ManageAttendanceApi {
                                     );
                                     recModel.setLocationId(optCleanString(rObj, "location_id", "loc_id", "locationid", "matched_loc_id", "site_id"));
                                     recModel.setLocationName(optCleanString(rObj, "location_name", "locationname", "loc_name", "site_name"));
+                                    recModel.setLocationBreakHours(optNullableInteger(rObj, "location_break_hours"));
                                     recModel.setEmpNo(empNum);
+                                    recModel.setCreatedByUserId(createdByUserIdVal);
                                     attendanceRecords.add(recModel);
                                 }
                             }
@@ -381,7 +386,7 @@ public class ManageAttendanceApi {
                                             pName,
                                             tIn,
                                             tOut,
-                                            mObj.optDouble("break_hours", 0.0),
+                                            mObj.optInt("break_hours", 0),
                                             hIn,
                                             hOut,
                                             inP,
@@ -391,6 +396,7 @@ public class ManageAttendanceApi {
                                     );
                                     moveAttModel.setLocationId(optCleanString(mObj, "location_id", "loc_id", "locationid", "matched_loc_id", "site_id"));
                                     moveAttModel.setLocationName(optCleanString(mObj, "location_name", "locationname", "loc_name", "site_name"));
+                                    moveAttModel.setLocationBreakHours(optNullableInteger(mObj, "location_break_hours"));
                                     moveAttModel.setEmpNo(optCleanString(mObj, "employee_number", "emp_no", "employee_no"));
                                     attendanceRecords.add(moveAttModel);
                                 }
@@ -436,7 +442,17 @@ public class ManageAttendanceApi {
         com.app.fourscontracting.model.api.MySingleton.getmInstance(context).addToRequestque(request);
     }
 
-    public void updateBreakStatus(Context context, String attendId, boolean tookBreak, BreakUpdateCallback callback) {
+    public void updateBreakStatus(Context context, String attendId, boolean tookBreak, String uid,
+                                  BreakUpdateCallback callback) {
+        if (callback == null) return;
+        if (context == null) {
+            callback.onError("Unable to update break status without a valid screen context.");
+            return;
+        }
+        if (attendId == null || attendId.trim().isEmpty() || uid == null || uid.trim().isEmpty()) {
+            callback.onError("Attendance ID and supervisor UID are required to update break status.");
+            return;
+        }
         Uri.Builder builder = Uri.parse(ApiConfig.API_MANAGE_ATTENDANCE).buildUpon();
         builder.appendQueryParameter("action", "update_break");
         String url = builder.build().toString();
@@ -448,12 +464,24 @@ public class ManageAttendanceApi {
                     try {
                         JSONObject obj = new JSONObject(responseStr);
                         if ("success".equalsIgnoreCase(obj.optString("status", ""))) {
-                            double breakHours = obj.optDouble("break_hours", tookBreak ? 1.0 : 0.0);
-                            callback.onSuccess(attendId, breakHours);
+                            Integer breakMinutes;
+                            try {
+                                breakMinutes = optNullableInteger(obj, "break_hours");
+                            } catch (IllegalArgumentException e) {
+                                callback.onError("Break update response contained an invalid break_hours value.");
+                                return;
+                            }
+                            if (breakMinutes == null) {
+                                callback.onError("Break update response did not include break_hours (minutes).");
+                                return;
+                            }
+                            callback.onSuccess(breakMinutes);
                         } else {
-                            callback.onError(obj.optString("message", "Error updating break status"));
+                            String message = obj.optString("message", "").trim();
+                            callback.onError(message.isEmpty() ? "Error updating break status" : message);
                         }
                     } catch (Exception e) {
+                        Log.e(TAG, "Break update response parsing failed", e);
                         callback.onError("Response error while updating break status");
                     }
                 },
@@ -472,8 +500,9 @@ public class ManageAttendanceApi {
             @Override
             protected Map<String, String> getParams() {
                 Map<String, String> params = new HashMap<>();
-                params.put("id", attendId);
+                params.put("id", attendId.trim());
                 params.put("took_break", tookBreak ? "1" : "0");
+                params.put("uid", uid.trim());
                 return params;
             }
         };
@@ -490,6 +519,38 @@ public class ManageAttendanceApi {
                     return val;
                 }
             }
+        }
+        return "";
+    }
+
+    private static Integer optNullableInteger(JSONObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.isNull(key)) return null;
+        Object value = obj.opt(key);
+        if (value instanceof Number) {
+            int parsed = ((Number) value).intValue();
+            if (parsed < 0 || ((Number) value).doubleValue() != parsed) {
+                throw new IllegalArgumentException("Invalid non-negative integer for " + key);
+            }
+            return parsed;
+        }
+        if (value instanceof String) {
+            String stringValue = ((String) value).trim();
+            if (stringValue.isEmpty()) return null;
+            int parsed = Integer.parseInt(stringValue);
+            if (parsed < 0) {
+                throw new IllegalArgumentException("Invalid non-negative integer for " + key);
+            }
+            return parsed;
+        }
+        throw new IllegalArgumentException("Invalid integer type for " + key);
+    }
+
+    private static String optCleanNestedString(JSONObject obj, String... keys) {
+        String value = optCleanString(obj, keys);
+        if (!value.isEmpty() || obj == null) return value;
+        for (String nestedKey : new String[]{"employee", "worker", "labour", "labor", "user"}) {
+            value = optCleanString(obj.optJSONObject(nestedKey), keys);
+            if (!value.isEmpty()) return value;
         }
         return "";
     }
@@ -621,6 +682,8 @@ public class ManageAttendanceApi {
                 );
                 moveRecord.setLocationId(optCleanString(mObj, "location_id", "loc_id", "locationid", "matched_loc_id", "site_id"));
                 moveRecord.setLocationName(optCleanString(mObj, "location_name", "locationname", "loc_name", "site_name"));
+                moveRecord.setBreakMinutes(mObj.optInt("break_hours", 0));
+                moveRecord.setLocationBreakHours(optNullableInteger(mObj, "location_break_hours"));
                 outList.add(moveRecord);
             }
         }

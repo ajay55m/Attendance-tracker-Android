@@ -74,10 +74,7 @@ public class AttendancePayload {
         if (code.contains(" - ")) {
             code = code.split(" - ")[0].trim();
         }
-        if (code.isEmpty() || isNumeric(code) || "Verified Site".equalsIgnoreCase(code)) {
-            code = "RST";
-        }
-        return code;
+        return isNumeric(code) || "Verified Site".equalsIgnoreCase(code) ? "" : code;
     }
 
     public AttendancePayload() {
@@ -185,33 +182,40 @@ public class AttendancePayload {
         }
 
         String effectiveProjectCode = resolveProjectCode(projectId, projname);
-        params.put("project_id", effectiveProjectCode);
-        params.put("project_code", effectiveProjectCode);
-        String effProjName = !nullToEmpty(projname).isEmpty() ? projname : effectiveProjectCode;
+        String effProjName = nullToEmpty(projname);
+        if (isNumeric(effProjName) || "Verified Site".equalsIgnoreCase(effProjName)) {
+            effProjName = effectiveProjectCode;
+        }
         if (effProjName.contains(" - ")) {
             effProjName = effProjName.split(" - ")[0].trim();
         }
-        params.put("projname", effProjName);
-        params.put("projectname", effectiveProjectCode);
-        params.put("departmentid", effectiveProjectCode);
-        params.put("projectid", effectiveProjectCode);
+        if (!effectiveProjectCode.isEmpty()) {
+            params.put("project_id", effectiveProjectCode);
+            params.put("project_code", effectiveProjectCode);
+            params.put("projectname", effectiveProjectCode);
+            params.put("departmentid", effectiveProjectCode);
+            params.put("projectid", effectiveProjectCode);
+        }
+        if (!effProjName.isEmpty()) {
+            params.put("projname", effProjName);
+        }
 
-        int effectiveDept = deptId > 0 ? deptId : 5;
-        params.put("dept_id", String.valueOf(effectiveDept));
-        params.put("department_id", String.valueOf(effectiveDept));
+        if (deptId > 0) {
+            params.put("dept_id", String.valueOf(deptId));
+            params.put("department_id", String.valueOf(deptId));
+        }
         params.put("is_mock", isMock ? "1" : "0");
         if (mobileSessionId != null && !mobileSessionId.isEmpty()) {
             params.put("mobile_session_id", mobileSessionId);
         }
 
         String loc = nullToEmpty(locationId);
-        if (loc.isEmpty() || "0".equals(loc)) {
-            loc = "12";
+        if (!loc.isEmpty() && !"0".equals(loc)) {
+            params.put("location_id", loc);
+            params.put("locationid", loc);
+            params.put("loc_id", loc);
+            params.put("matched_loc_id", loc);
         }
-        params.put("location_id", loc);
-        params.put("locationid", loc);
-        params.put("loc_id", loc);
-        params.put("matched_loc_id", loc);
 
         params.put("break_hours", nullToEmpty(breakHours));
         params.put("client_request_id", clientRequestId);

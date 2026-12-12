@@ -24,6 +24,7 @@ public class LabourEmployeeModel {
     private final boolean hasOut;
     private final String timeIn;
     private final String timeOut;
+    private final String createdByUserId;
 
     private static String optClean(JSONObject json, String... keys) {
         if (json == null || keys == null) return "";
@@ -111,6 +112,7 @@ public class LabourEmployeeModel {
         this.timeOut = previousDayAttendance
                 ? ""
                 : optCleanNested(json, "time_out", "timeOut", "timeout", "out_time", "timeout_display");
+        this.createdByUserId = optCleanNested(json, "created_by_user_id");
     }
 
     public LabourEmployeeModel(String id, String name, String statusCode, String displayText,
@@ -143,6 +145,7 @@ public class LabourEmployeeModel {
         this.hasOut = false;
         this.timeIn = "";
         this.timeOut = "";
+        this.createdByUserId = "";
     }
 
     public String getId() { return id; }
@@ -159,6 +162,7 @@ public class LabourEmployeeModel {
     public boolean isHasOut() { return hasOut; }
     public String getTimeIn() { return timeIn; }
     public String getTimeOut() { return timeOut; }
+    public String getCreatedByUserId() { return createdByUserId; }
 
     private static boolean isNegativeStatusText(String upperText) {
         return upperText.contains("NOT CLOCKED")

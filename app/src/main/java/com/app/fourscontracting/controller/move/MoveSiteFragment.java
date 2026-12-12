@@ -262,11 +262,15 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
                         public void onNothingSelected(AdapterView<?> parent) {}
                     });
 
-                    // Resolve target department selection: restore history or default to Dept 5
+                    // Resolve target department selection from history or the current user's department.
                     SessionPrefs session = new SessionPrefs(cbCtx);
                     String targetDeptId = !TextUtils.isEmpty(selectedDeptId)
                             ? selectedDeptId
                             : session.getLastSelectedDepartmentId();
+                    if (TextUtils.isEmpty(targetDeptId)) {
+                        int currentDeptId = new com.app.fourscontracting.model.session.SessionManager(cbCtx).getDeptId();
+                        if (currentDeptId > 0) targetDeptId = String.valueOf(currentDeptId);
+                    }
 
                     int targetPos = -1;
                     if (!TextUtils.isEmpty(targetDeptId)) {
@@ -278,17 +282,7 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
                         }
                     }
 
-                    if (targetPos < 0 && fullList.size() > 1) {
-                        for (int i = 0; i < fullList.size(); i++) {
-                            if ("5".equals(fullList.get(i).id)) {
-                                targetPos = i;
-                                break;
-                            }
-                        }
-                        if (targetPos < 0 && fullList.size() > 1) {
-                            targetPos = 1;
-                        }
-                    }
+                    if (targetPos < 0 && !fullList.isEmpty()) targetPos = fullList.size() > 1 ? 1 : 0;
 
                     if (targetPos > 0 && targetPos < fullList.size()) {
                         spinnerDept.setSelection(targetPos);
@@ -439,7 +433,7 @@ public class MoveSiteFragment extends Fragment implements MoveEmployeeAdapter.Li
             if (pId != null && !pId.isEmpty() && !com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pId) && !"Verified Site".equalsIgnoreCase(pId)) {
                 projectCode = pId.trim();
             } else {
-                projectCode = "RST";
+                projectCode = "";
             }
         }
 

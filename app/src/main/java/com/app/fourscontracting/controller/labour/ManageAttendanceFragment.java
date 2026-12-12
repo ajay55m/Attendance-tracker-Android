@@ -118,6 +118,7 @@ public class ManageAttendanceFragment extends Fragment
         setupDateSpinners();
 
         attendanceAdapter = new AttendanceFeedAdapter(this);
+        attendanceAdapter.setCheckoutSupervisorUid(uid);
 
         if (recyclerView != null) {
             recyclerView.setLayoutManager(new LinearLayoutManager(context));
@@ -689,6 +690,37 @@ public class ManageAttendanceFragment extends Fragment
         return resolveTargetWorkerId(record, null);
     }
 
+    private String resolveCheckoutLocationId(AttendanceRecordModel record, SessionPrefs session) {
+        if (record == null || session == null) return "";
+        String rawId = record.getLocationId() != null ? record.getLocationId().trim() : "";
+        String fallbackSite = !TextUtils.isEmpty(record.getLocationName())
+                ? record.getLocationName() : record.getProjName();
+        return resolveLocationId(rawId, fallbackSite, session);
+    }
+
+    private String resolveVerifiedLocationId(SessionPrefs session) {
+        if (session == null) return "";
+        return resolveLocationId(session.getLocationId(), session.getProjectName(), session);
+    }
+
+    private String resolveLocationId(String rawLocationId, String fallbackSite, SessionPrefs session) {
+        if (session == null) return "";
+        String rawId = rawLocationId != null ? rawLocationId.trim() : "";
+        if ("0".equals(rawId) || "--".equals(rawId) || "null".equalsIgnoreCase(rawId)) {
+            rawId = "";
+        }
+        if (!rawId.isEmpty() && com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(rawId)) {
+            return rawId;
+        }
+        if (!rawId.isEmpty()) {
+            return SiteAccessGuard.resolveNumericLocationId(
+                    rawId, "", session.getCachedSiteLocations(), session.getCachedProjectList(true));
+        }
+        if (TextUtils.isEmpty(fallbackSite)) return "";
+        return SiteAccessGuard.resolveNumericLocationId(
+                "", fallbackSite, session.getCachedSiteLocations(), session.getCachedProjectList(true));
+    }
+
     public void performManageAttendanceCheckOut(AttendanceRecordModel record) {
         Context context = getContext();
         if (context == null || record == null || !isAdded())
@@ -700,6 +732,15 @@ public class ManageAttendanceFragment extends Fragment
             return;
         }
 
+        com.app.fourscontracting.model.session.SessionManager sessionManager =
+                new com.app.fourscontracting.model.session.SessionManager(context);
+        String supervisorEmpId = sessionManager.getEmpId() > 0
+                ? String.valueOf(sessionManager.getEmpId()) : "";
+        if (!record.wasCheckedInBy(uid, supervisorEmpId)) {
+            Toast.makeText(context, "Only the supervisor who checked in this employee can check them out.", Toast.LENGTH_LONG).show();
+            return;
+        }
+
         String targetWorkerId = resolveTargetWorkerId(record, uid);
 
         if (TextUtils.isEmpty(targetWorkerId)) {
@@ -708,6 +749,20 @@ public class ManageAttendanceFragment extends Fragment
         }
 
         SessionPrefs session = new SessionPrefs(context);
+        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(context);
+        String attendanceLocationId = resolveCheckoutLocationId(record, session);
+        if (TextUtils.isEmpty(attendanceLocationId) && session.isLocationSessionValid()
+                && SiteAccessGuard.isRecordAtVerifiedSite(
+                        scope, record.getLocationId(), record.getLocationName(), record.getProjName())) {
+            attendanceLocationId = resolveVerifiedLocationId(session);
+        }
+        if (TextUtils.isEmpty(attendanceLocationId)) {
+            Toast.makeText(context,
+                    "The check-in location is missing, so checkout cannot be verified.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
         if (!session.isLocationSessionValid()) {
             if (com.app.fourscontracting.controller.location.LocationVerifyActivity.isVerificationActive()) return;
             Toast.makeText(context, "Location verification is required before marking check out.", Toast.LENGTH_LONG)
@@ -716,6 +771,8 @@ public class ManageAttendanceFragment extends Fragment
             intent.putExtra("IS_INITIAL_VERIFY", false);
             intent.putExtra("IS_CHANGE_SITE", false);
             intent.putExtra("AUTO_START_VERIFY", true);
+            intent.putExtra("LOCKED_LOCATION_ID", attendanceLocationId);
+            intent.putExtra("target_location_id", attendanceLocationId);
             intent.putExtra("uid", uid);
             intent.putExtra("empid", targetWorkerId);
             intent.putExtra("pending_eid", targetWorkerId);
@@ -729,16 +786,25 @@ public class ManageAttendanceFragment extends Fragment
             return;
         }
 
-        SiteAccessGuard.VerifiedSiteScope scope = SiteAccessGuard.fromContext(context);
+        String verifiedLocationId = resolveVerifiedLocationId(session);
+        if (!SiteAccessGuard.isSameLocationId(attendanceLocationId, verifiedLocationId)) {
+            Toast.makeText(context,
+                    "Check-out is only allowed at the same location where the employee was checked in.",
+                    Toast.LENGTH_LONG).show();
+            loadData();
+            return;
+        }
         if (!SiteAccessGuard.isRecordAtVerifiedSite(
                 scope, record.getLocationId(), record.getLocationName(), record.getProjName())) {
-            Toast.makeText(context, "Restricted: Cannot check out a worker from another site.", Toast.LENGTH_LONG).show();
+            Toast.makeText(context,
+                    "Check-out is only allowed at the same location where the employee was checked in.",
+                    Toast.LENGTH_LONG).show();
             loadData();
             return;
         }
 
         String freshToken = session.issueFreshVerificationToken();
-        String targetLocId = session.getLocationId();
+        String targetLocId = verifiedLocationId;
         String pName = session.getProjectName();
         if (pName == null || pName.trim().isEmpty())
             pName = record.getProjName();
@@ -748,7 +814,7 @@ public class ManageAttendanceFragment extends Fragment
         }
         if (projectCode == null || projectCode.isEmpty() || "Verified Site".equalsIgnoreCase(projectCode)
                 || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(projectCode)) {
-            projectCode = "RST";
+            projectCode = "";
         }
 
         Intent intent = new Intent(context, LocationActivity.class);
@@ -815,7 +881,7 @@ public class ManageAttendanceFragment extends Fragment
         Button btnCancel = dialog.findViewById(R.id.btn_cancel_break);
 
         if (cbBreak != null) {
-            cbBreak.setChecked(record.getBreakHours() > 0);
+            cbBreak.setChecked(record.getBreakMinutes() > 0);
         }
 
         if (btnCancel != null) {
@@ -830,15 +896,15 @@ public class ManageAttendanceFragment extends Fragment
                 }
                 boolean isChecked = cbBreak.isChecked();
                 btnSave.setEnabled(false);
-                api.updateBreakStatus(getContext(), record.getAttendId(), isChecked,
+                api.updateBreakStatus(getContext(), record.getAttendId(), isChecked, uid,
                         new ManageAttendanceApi.BreakUpdateCallback() {
                             @Override
-                            public void onSuccess(String attendId, double updatedBreakHours) {
+                            public void onSuccess(int updatedBreakMinutes) {
                                 if (!isAdded() || getContext() == null)
                                     return;
                                 btnSave.setEnabled(true);
                                 dialog.dismiss();
-                                record.setBreakHours(updatedBreakHours);
+                                record.setBreakMinutes(updatedBreakMinutes);
                                 if (attendanceAdapter != null) {
                                     attendanceAdapter.notifyDataSetChanged();
                                 }

@@ -12,7 +12,8 @@ public class AttendanceRecordModel {
     private final String projName;
     private final String timeIn;
     private final String timeOut;
-    private double breakHours;
+    private int breakMinutes;
+    private Integer locationBreakHours;
     private final boolean hasIn;
     private final boolean hasOut;
     private final String inPhotoUrl;
@@ -22,33 +23,34 @@ public class AttendanceRecordModel {
     private String locationId = "";
     private String locationName = "";
     private String empNo = "";
+    private String createdByUserId = "";
 
     public AttendanceRecordModel(String attendId, String firstName, String projName, String timeIn,
-                                 String timeOut, double breakHours, boolean hasIn, boolean hasOut,
+                                 String timeOut, double breakMinutes, boolean hasIn, boolean hasOut,
                                  String inPhotoUrl, String outPhotoUrl) {
-        this(attendId, "", "", firstName, projName, timeIn, timeOut, breakHours, hasIn, hasOut, inPhotoUrl, outPhotoUrl);
+        this(attendId, "", "", firstName, projName, timeIn, timeOut, breakMinutes, hasIn, hasOut, inPhotoUrl, outPhotoUrl);
     }
 
     public AttendanceRecordModel(String attendId, String empId, String firstName, String projName, String timeIn,
-                                 String timeOut, double breakHours, boolean hasIn, boolean hasOut,
+                                 String timeOut, double breakMinutes, boolean hasIn, boolean hasOut,
                                  String inPhotoUrl, String outPhotoUrl) {
-        this(attendId, "", empId, firstName, projName, timeIn, timeOut, breakHours, hasIn, hasOut, inPhotoUrl, outPhotoUrl);
+        this(attendId, "", empId, firstName, projName, timeIn, timeOut, breakMinutes, hasIn, hasOut, inPhotoUrl, outPhotoUrl);
     }
 
     public AttendanceRecordModel(String attendId, String userId, String empId, String firstName, String projName, String timeIn,
-                                 String timeOut, double breakHours, boolean hasIn, boolean hasOut,
+                                 String timeOut, double breakMinutes, boolean hasIn, boolean hasOut,
                                  String inPhotoUrl, String outPhotoUrl) {
-        this(attendId, userId, empId, firstName, projName, timeIn, timeOut, breakHours, hasIn, hasOut, inPhotoUrl, outPhotoUrl, 1);
+        this(attendId, userId, empId, firstName, projName, timeIn, timeOut, breakMinutes, hasIn, hasOut, inPhotoUrl, outPhotoUrl, 1);
     }
 
     public AttendanceRecordModel(String attendId, String userId, String empId, String firstName, String projName, String timeIn,
-                                 String timeOut, double breakHours, boolean hasIn, boolean hasOut,
+                                 String timeOut, double breakMinutes, boolean hasIn, boolean hasOut,
                                  String inPhotoUrl, String outPhotoUrl, int shiftNo) {
-        this(attendId, userId, empId, firstName, projName, timeIn, timeOut, breakHours, hasIn, hasOut, inPhotoUrl, outPhotoUrl, shiftNo, "");
+        this(attendId, userId, empId, firstName, projName, timeIn, timeOut, breakMinutes, hasIn, hasOut, inPhotoUrl, outPhotoUrl, shiftNo, "");
     }
 
     public AttendanceRecordModel(String attendId, String userId, String empId, String firstName, String projName, String timeIn,
-                                 String timeOut, double breakHours, boolean hasIn, boolean hasOut,
+                                 String timeOut, double breakMinutes, boolean hasIn, boolean hasOut,
                                  String inPhotoUrl, String outPhotoUrl, int shiftNo, String date) {
         this.attendId = attendId != null ? attendId : "";
         this.userId = userId != null ? userId : "";
@@ -57,7 +59,7 @@ public class AttendanceRecordModel {
         this.projName = projName != null ? projName : "";
         this.timeIn = timeIn != null ? timeIn : "";
         this.timeOut = timeOut != null ? timeOut : "";
-        this.breakHours = breakHours;
+        this.breakMinutes = Math.max(0, (int) Math.round(breakMinutes));
         this.hasIn = hasIn;
         this.hasOut = hasOut;
         this.inPhotoUrl = inPhotoUrl != null ? inPhotoUrl : "";
@@ -85,6 +87,26 @@ public class AttendanceRecordModel {
         return "";
     }
 
+    public boolean wasCheckedInBy(String supervisorUid) {
+        return wasCheckedInBy(supervisorUid, null);
+    }
+
+    public boolean wasCheckedInBy(String supervisorUid, String supervisorEmpId) {
+        String checkInOwnerId = getUserId();
+        String creatorId = getCreatedByUserId();
+        return matchesOwnerId(checkInOwnerId, supervisorUid)
+                || matchesOwnerId(checkInOwnerId, supervisorEmpId)
+                || matchesOwnerId(creatorId, supervisorUid)
+                || matchesOwnerId(creatorId, supervisorEmpId);
+    }
+
+    private static boolean matchesOwnerId(String checkInOwnerId, String candidateId) {
+        if (candidateId == null) return false;
+        String ownerId = candidateId.trim();
+        return !ownerId.isEmpty() && !"0".equals(ownerId)
+                && checkInOwnerId.equalsIgnoreCase(ownerId);
+    }
+
     public String getEmpId() {
         if (empId != null && !empId.trim().isEmpty() && !"null".equalsIgnoreCase(empId.trim()) && !"--".equals(empId.trim())) {
             return empId.trim();
@@ -109,11 +131,36 @@ public class AttendanceRecordModel {
     }
 
     public double getBreakHours() {
-        return breakHours;
+        return breakMinutes;
     }
 
     public void setBreakHours(double breakHours) {
-        this.breakHours = breakHours;
+        setBreakMinutes((int) Math.round(breakHours));
+    }
+
+    public int getBreakMinutes() {
+        return breakMinutes;
+    }
+
+    public void setBreakMinutes(int breakMinutes) {
+        this.breakMinutes = Math.max(0, breakMinutes);
+    }
+
+    public Integer getLocationBreakHours() {
+        return locationBreakHours;
+    }
+
+    public Integer getLocationBreakMinutes() {
+        return locationBreakHours;
+    }
+
+    public void setLocationBreakHours(Integer locationBreakHours) {
+        this.locationBreakHours = locationBreakHours != null && locationBreakHours >= 0
+                ? locationBreakHours : null;
+    }
+
+    public void setLocationBreakMinutes(Integer locationBreakMinutes) {
+        setLocationBreakHours(locationBreakMinutes);
     }
 
     public boolean isHasIn() {
@@ -207,6 +254,14 @@ public class AttendanceRecordModel {
 
     public void setEmpNo(String empNo) {
         this.empNo = cleanMeta(empNo);
+    }
+
+    public String getCreatedByUserId() {
+        return createdByUserId;
+    }
+
+    public void setCreatedByUserId(String createdByUserId) {
+        this.createdByUserId = cleanMeta(createdByUserId);
     }
 
     private static String cleanMeta(String val) {

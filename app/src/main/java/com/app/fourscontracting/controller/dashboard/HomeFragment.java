@@ -73,7 +73,9 @@ public class HomeFragment extends Fragment {
         setupDatePickers(view);
 
         if (btnSubmitRequest != null) {
-            btnSubmitRequest.setOnClickListener(v -> submitLeaveRequest());
+            btnSubmitRequest.setText("LEAVE SERVICE COMING SOON");
+            btnSubmitRequest.setEnabled(false);
+            btnSubmitRequest.setOnClickListener(null);
         }
     }
 
@@ -149,24 +151,8 @@ public class HomeFragment extends Fragment {
     private void submitLeaveRequest() {
         android.content.Context ctx = getContext();
         if (!isAdded() || ctx == null) return;
-        if (spinnerLeaveType != null && spinnerLeaveType.getSelectedItemPosition() == 0) {
-            Toast.makeText(ctx, "Please select a leave category", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        if (TextUtils.isEmpty(selectedStartDate) || TextUtils.isEmpty(selectedEndDate)) {
-            Toast.makeText(ctx, "Please select start and end dates", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        String reason = etLeaveReason != null ? etLeaveReason.getText().toString().trim() : "";
-        if (TextUtils.isEmpty(reason)) {
-            Toast.makeText(ctx, "Please enter reason for leave request", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        Toast.makeText(ctx, "Leave request submitted successfully", Toast.LENGTH_LONG).show();
-        if (etLeaveReason != null) etLeaveReason.setText("");
+        Toast.makeText(ctx, "Leave requests are not available yet because the HRMS leave API is not connected.",
+                Toast.LENGTH_LONG).show();
     }
 
     public void refreshData() {

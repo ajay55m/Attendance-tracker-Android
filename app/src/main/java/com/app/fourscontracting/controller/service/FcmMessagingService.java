@@ -1,6 +1,5 @@
 package com.app.fourscontracting.controller.service;
 
-
 import com.app.fourscontracting.R;
 import com.app.fourscontracting.controller.auth.MainActivity;
 import android.app.NotificationChannel;
@@ -33,18 +32,19 @@ public class FcmMessagingService extends FirebaseMessagingService {
     }
 
     public static void fetchAndSaveToken(Context context) {
-        if (context == null) return;
+        if (context == null)
+            return;
         try {
             com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
-                .addOnCompleteListener(task -> {
-                    if (task.isSuccessful() && task.getResult() != null) {
-                        String token = task.getResult();
-                        SharedPreferences sharedPreferences = context.getApplicationContext()
-                                .getSharedPreferences(context.getString(R.string.FCM_PREF), Context.MODE_PRIVATE);
-                        sharedPreferences.edit().putString(context.getString(R.string.FCM_TOKEN), token).apply();
-                        Log.d("FCM_TOKEN_FETCHED", token);
-                    }
-                });
+                    .addOnCompleteListener(task -> {
+                        if (task.isSuccessful() && task.getResult() != null) {
+                            String token = task.getResult();
+                            SharedPreferences sharedPreferences = context.getApplicationContext()
+                                    .getSharedPreferences(context.getString(R.string.FCM_PREF), Context.MODE_PRIVATE);
+                            sharedPreferences.edit().putString(context.getString(R.string.FCM_TOKEN), token).apply();
+                            Log.d("FCM_TOKEN_FETCHED", token);
+                        }
+                    });
         } catch (Exception e) {
             Log.e("FCM_TOKEN_ERROR", "Failed to fetch FCM token", e);
         }
@@ -55,13 +55,20 @@ public class FcmMessagingService extends FirebaseMessagingService {
         if (remoteMessage.getNotification() == null) {
             return;
         }
+
+        NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (notificationManager == null) {
+            Log.w("FCM_SERVICE", "NotificationManager unavailable, dropping notification");
+            return;
+        }
+
         String title = remoteMessage.getNotification().getTitle();
         String message = remoteMessage.getNotification().getBody();
         String click_action = remoteMessage.getNotification().getClickAction();
 
-        Intent intent = click_action != null ? new Intent(click_action) : new Intent(this, MainActivity.class);
+        Intent intent = buildTapIntent(click_action);
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        
+
         int pendingFlags = PendingIntent.FLAG_ONE_SHOT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
@@ -77,14 +84,29 @@ public class FcmMessagingService extends FirebaseMessagingService {
         notificationBulider.setAutoCancel(true);
         notificationBulider.setWhen(System.currentTimeMillis());
         notificationBulider.setContentIntent(pendingIntent);
-        NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(channelId, "Default channel", NotificationManager.IMPORTANCE_DEFAULT);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                notificationManager.createNotificationChannel(channel);
+            NotificationChannel channel = new NotificationChannel(channelId, "Default channel",
+                    NotificationManager.IMPORTANCE_DEFAULT);
+            notificationManager.createNotificationChannel(channel);
+        }
+        notificationManager.notify(0, notificationBulider.build());
+        super.onMessageReceived(remoteMessage);
+    }
+
+    private Intent buildTapIntent(String clickAction) {
+        if (clickAction != null && !clickAction.trim().isEmpty()) {
+            try {
+                Intent implicit = new Intent(clickAction.trim());
+                implicit.setPackage(getPackageName());
+                if (implicit.resolveActivity(getPackageManager()) != null) {
+                    return implicit;
+                }
+                Log.w("FCM_SERVICE", "No activity handles click_action=" + clickAction + ", using MainActivity");
+            } catch (Exception e) {
+                Log.w("FCM_SERVICE", "Invalid click_action, using MainActivity", e);
             }
         }
-        notificationManager.notify(0,notificationBulider.build());
-        super.onMessageReceived(remoteMessage);
+        return new Intent(this, MainActivity.class);
     }
 }

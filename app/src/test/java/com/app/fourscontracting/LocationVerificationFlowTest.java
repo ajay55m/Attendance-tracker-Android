@@ -496,8 +496,15 @@ public class LocationVerificationFlowTest {
 
         payload.isMock = false;
         assertEquals("0", payload.toFormParams().get("is_mock"));
-        assertEquals("RST", com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode("12", "Verified Site"));
+        assertEquals("", com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode("12", "Verified Site"));
         assertEquals("DF", com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode("", "DF - Site Task"));
+
+        com.app.fourscontracting.model.domain.AttendancePayload emptyPayload =
+                new com.app.fourscontracting.model.domain.AttendancePayload();
+        java.util.Map<String, String> emptyParams = emptyPayload.toFormParams();
+        assertFalse(emptyParams.containsKey("project_code"));
+        assertFalse(emptyParams.containsKey("location_id"));
+        assertFalse(emptyParams.containsKey("dept_id"));
     }
 
     @Test
@@ -607,5 +614,19 @@ public class LocationVerificationFlowTest {
         assertTrue(sorted.get(0).isNearest);
         assertEquals(1, com.app.fourscontracting.model.domain.ProjectPickerHelper.filter(sorted, "shuaiba").size());
         assertEquals(2, com.app.fourscontracting.model.domain.ProjectPickerHelper.filter(sorted, "shaab").size());
+
+        // Hyphenated / underscore backend keys for max-latitude and max-longitude are read strictly from API JSON
+        org.json.JSONObject hyphenated = new org.json.JSONObject();
+        hyphenated.put("max-latitude", 29.33566);
+        hyphenated.put("max-longitude", 48.070213);
+        assertEquals(29.33566, com.app.fourscontracting.model.domain.ProjectPickerHelper.optMaxLatitude(hyphenated), 0.000001);
+        assertEquals(48.070213, com.app.fourscontracting.model.domain.ProjectPickerHelper.optMaxLongitude(hyphenated), 0.000001);
+
+        // Missing/null max bounds remain 0.0 (never hardcoded)
+        org.json.JSONObject missingBounds = new org.json.JSONObject();
+        missingBounds.put("max_latitude", org.json.JSONObject.NULL);
+        missingBounds.put("max_longtitude", org.json.JSONObject.NULL);
+        assertEquals(0.0, com.app.fourscontracting.model.domain.ProjectPickerHelper.optMaxLatitude(missingBounds), 0.000001);
+        assertEquals(0.0, com.app.fourscontracting.model.domain.ProjectPickerHelper.optMaxLongitude(missingBounds), 0.000001);
     }
 }

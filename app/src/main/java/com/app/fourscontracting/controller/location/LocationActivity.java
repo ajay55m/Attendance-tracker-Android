@@ -625,13 +625,20 @@ public class LocationActivity extends AppActivity implements LocationListener {
         if (effDeptId <= 0) {
             effDeptId = userLocalStore != null ? userLocalStore.getDeptId() : 0;
         }
-        if (effDeptId <= 0) {
-            effDeptId = 5;
-        }
 
         String resolvedCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(selectedProjectId, projname);
-        if (resolvedCode == null || resolvedCode.isEmpty() || "Verified Site".equalsIgnoreCase(resolvedCode)) {
-            resolvedCode = "RST";
+        if (resolvedCode.isEmpty()) {
+            SessionPrefs sessionPrefs = new SessionPrefs(this);
+            resolvedCode = com.app.fourscontracting.model.domain.AttendancePayload.resolveProjectCode(
+                    sessionPrefs.getProjectId(), sessionPrefs.getProjectName());
+        }
+        if (resolvedCode.isEmpty()) {
+            if (loadingManager != null) loadingManager.hideLoading();
+            View saveBtn = findViewById(R.id.saveattendance);
+            if (saveBtn != null) saveBtn.setEnabled(true);
+            Toast.makeText(this, "Project details are unavailable. Please verify a database site before submitting.",
+                    Toast.LENGTH_LONG).show();
+            return;
         }
 
         com.app.fourscontracting.model.domain.AttendancePayload payload = new com.app.fourscontracting.model.domain.AttendancePayload();
@@ -656,7 +663,12 @@ public class LocationActivity extends AppActivity implements LocationListener {
             if (sessLoc > 0) locId = String.valueOf(sessLoc);
         }
         if (locId.isEmpty() || "0".equals(locId)) {
-            locId = "12";
+            if (loadingManager != null) loadingManager.hideLoading();
+            View saveBtn = findViewById(R.id.saveattendance);
+            if (saveBtn != null) saveBtn.setEnabled(true);
+            Toast.makeText(this, "Verified site details are unavailable. Please verify a database site again.",
+                    Toast.LENGTH_LONG).show();
+            return;
         }
         payload.locationId = locId;
         payload.mobileSessionId = "APP-" + currentUserId + "-" + System.currentTimeMillis();

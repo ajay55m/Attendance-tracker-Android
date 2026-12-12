@@ -19,12 +19,16 @@ import com.app.fourscontracting.model.session.UserLocalStore;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -37,6 +41,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.app.fourscontracting.model.entity.DepartmentModel;
+import com.app.fourscontracting.model.domain.EmployeeSearchHelper;
 import com.app.fourscontracting.model.domain.SiteAccessGuard;
 import com.app.fourscontracting.view.adapter.LabourEmployeeAdapter;
 import com.app.fourscontracting.view.helper.SkeletonPlaceholderHelper;
@@ -70,6 +75,8 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
     private ProgressBar progress;
     private View skeletonLabourOverlay;
     private Spinner spinnerDept;
+    private EditText etSearchWorker;
+    private ImageView btnClearWorkerSearch;
     private RecyclerView recyclerView;
     private View cardSelfCheckInReminder;
     private View btnSelfCheckInNow;
@@ -85,6 +92,7 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
     private int employeeLoadSeq = 0;
     private String lastVerifiedScopeKey = "";
     private String lastLoadedDateKey = "";
+    private String currentSearchQuery = "";
 
     private final List<LabourEmployeeModel> fullEmployeeList = new ArrayList<>();
     private final List<LabourEmployeeModel> rawServerEmployees = new ArrayList<>();
@@ -142,7 +150,34 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         progress = view.findViewById(R.id.progress_labour);
         skeletonLabourOverlay = view.findViewById(R.id.skeleton_labour_overlay);
         spinnerDept = view.findViewById(R.id.spinner_department);
+        etSearchWorker = view.findViewById(R.id.et_search_worker);
+        btnClearWorkerSearch = view.findViewById(R.id.btn_clear_worker_search);
         recyclerView = view.findViewById(R.id.rv_labour_employees);
+
+        if (etSearchWorker != null) {
+            etSearchWorker.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    currentSearchQuery = s != null ? s.toString() : "";
+                    updateSearchClearButton();
+                    displayLabourSearchResults();
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {}
+            });
+        }
+        if (btnClearWorkerSearch != null) {
+            btnClearWorkerSearch.setOnClickListener(v -> {
+                if (etSearchWorker != null) {
+                    etSearchWorker.setText("");
+                    etSearchWorker.requestFocus();
+                }
+            });
+        }
 
         if (recyclerView != null) {
             recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -325,15 +360,33 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
                         if (body != null && body.isSuccess()) {
                             boolean hasIn = false;
                             boolean hasOut = false;
+                            String recordDate = "";
                             if (body.own_attendance != null) {
                                 String inT = !TextUtils.isEmpty(body.own_attendance.timein) ? body.own_attendance.timein : body.own_attendance.in_time;
                                 String outT = !TextUtils.isEmpty(body.own_attendance.timeout) ? body.own_attendance.timeout : body.own_attendance.out_time;
                                 hasIn = body.own_attendance.has_in || (!TextUtils.isEmpty(inT) && !"--".equals(inT) && !"--:--".equals(inT));
                                 hasOut = body.own_attendance.has_out || (!TextUtils.isEmpty(outT) && !"--".equals(outT) && !"--:--".equals(outT));
+                                recordDate = !TextUtils.isEmpty(body.own_attendance.date) ? body.own_attendance.date
+                                        : !TextUtils.isEmpty(body.own_attendance.attendance_date) ? body.own_attendance.attendance_date
+                                        : !TextUtils.isEmpty(body.own_attendance.punch_date) ? body.own_attendance.punch_date
+                                        : !TextUtils.isEmpty(body.own_attendance.created_date) ? body.own_attendance.created_date : "";
                             }
+                            if (TextUtils.isEmpty(recordDate)) recordDate = body.date;
+                            boolean isToday = TextUtils.isEmpty(recordDate)
+                                    || com.app.fourscontracting.model.entity.AttendanceRecordModel.isDateToday(recordDate);
+                            hasIn = hasIn && isToday;
+                            hasOut = hasOut && isToday;
                             if (!hasIn && body.own_move_records != null) {
                                 for (ManageAttendanceResponse.OwnMoveRecord mr : body.own_move_records) {
                                     if (mr != null && mr.has_in) {
+                                        String moveDate = !TextUtils.isEmpty(mr.date) ? mr.date
+                                                : !TextUtils.isEmpty(mr.attendance_date) ? mr.attendance_date
+                                                : !TextUtils.isEmpty(mr.punch_date) ? mr.punch_date
+                                                : !TextUtils.isEmpty(mr.created_date) ? mr.created_date : recordDate;
+                                        if (!TextUtils.isEmpty(moveDate)
+                                                && !com.app.fourscontracting.model.entity.AttendanceRecordModel.isDateToday(moveDate)) {
+                                            continue;
+                                        }
                                         hasIn = true;
                                         break;
                                     }
@@ -616,19 +669,51 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
             ((DashboardActivity) act).updateManageBadge(visibleIn);
         }
 
+        displayLabourSearchResults(visibleIn, visibleOut);
+    }
+
+    private void updateSearchClearButton() {
+        if (btnClearWorkerSearch != null) {
+            btnClearWorkerSearch.setVisibility(TextUtils.isEmpty(currentSearchQuery) ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    private void displayLabourSearchResults() {
+        displayLabourSearchResults(
+                parseSafeInt(tvInCount != null ? tvInCount.getText().toString() : "0"),
+                parseSafeInt(tvOutCount != null ? tvOutCount.getText().toString() : "0"));
+    }
+
+    private void displayLabourSearchResults(int visibleIn, int visibleOut) {
+        if (skeletonLabourOverlay != null
+                && skeletonLabourOverlay.getVisibility() == View.VISIBLE) {
+            return;
+        }
+        List<LabourEmployeeModel> filteredEmployees =
+                EmployeeSearchHelper.filterLabourEmployees(fullEmployeeList, currentSearchQuery);
         if (adapter != null) {
-            adapter.setItems(fullEmployeeList);
+            adapter.setItems(filteredEmployees);
         }
 
-        if (fullEmployeeList.isEmpty()) {
-            SkeletonPlaceholderHelper.hideSkeleton(skeletonLabourOverlay);
-            if (recyclerView != null) {
-                recyclerView.setVisibility(View.GONE);
-            }
-            if (emptyContainer != null) {
-                emptyContainer.setOnClickListener(rawServerEmployees.isEmpty() ? v -> loadEmployees() : null);
-                emptyContainer.setVisibility(View.VISIBLE);
-            }
+        boolean hasResults = !filteredEmployees.isEmpty();
+        if (recyclerView != null) {
+            recyclerView.setVisibility(hasResults ? View.VISIBLE : View.GONE);
+        }
+        SkeletonPlaceholderHelper.hideSkeleton(skeletonLabourOverlay, hasResults ? recyclerView : null);
+
+        if (emptyContainer == null) return;
+        if (hasResults) {
+            emptyContainer.setVisibility(View.GONE);
+            emptyContainer.setOnClickListener(null);
+            return;
+        }
+
+        emptyContainer.setVisibility(View.VISIBLE);
+        if (!TextUtils.isEmpty(currentSearchQuery)) {
+            emptyContainer.setOnClickListener(null);
+            if (tvEmpty != null) tvEmpty.setText("No workers match your search");
+        } else {
+            emptyContainer.setOnClickListener(rawServerEmployees.isEmpty() ? v -> loadEmployees() : null);
             if (tvEmpty != null) {
                 if (visibleIn > 0 || visibleOut > 0) {
                     tvEmpty.setText("All workers are already marked at this site");
@@ -637,12 +722,6 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
                 } else {
                     tvEmpty.setText("No workers found for this department. Tap to retry.");
                 }
-            }
-        } else {
-            SkeletonPlaceholderHelper.hideSkeleton(skeletonLabourOverlay, recyclerView);
-            if (emptyContainer != null) {
-                emptyContainer.setVisibility(View.GONE);
-                emptyContainer.setOnClickListener(null);
             }
         }
     }
@@ -843,13 +922,9 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         } else if (pName != null && pName.contains(" - ")) {
             pName = pName.split(" - ")[0].trim();
         }
-        if (pName == null || pName.isEmpty() || "Verified Site".equalsIgnoreCase(pName)
-                || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pName)) {
-            pName = "RST";
-        }
-        if (targetLocId == null || targetLocId.isEmpty() || "0".equals(targetLocId)) {
-            targetLocId = "12";
-        }
+        if ("Verified Site".equalsIgnoreCase(pName)
+                || com.app.fourscontracting.model.domain.AttendancePayload.isNumeric(pName)) pName = "";
+        if ("0".equals(targetLocId)) targetLocId = "";
 
         int effUid = 0;
         try {
@@ -862,7 +937,6 @@ public class SettingFragment extends Fragment implements LabourEmployeeAdapter.L
         int effDept = 0;
         try { effDept = Integer.parseInt(selectedDeptId); } catch (Exception ignored) {}
         if (effDept <= 0) effDept = new com.app.fourscontracting.model.session.SessionManager(ctx).getDeptId();
-        if (effDept <= 0) effDept = 5;
 
         Intent intent = new Intent(ctx, LocationActivity.class);
         intent.putExtra("empid", item.getId());

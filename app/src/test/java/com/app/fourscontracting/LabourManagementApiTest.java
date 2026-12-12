@@ -29,6 +29,7 @@ public class LabourManagementApiTest {
         JSONObject json = new JSONObject("{"
                 + "\"id\":\"38\","
                 + "\"name\":\"EMJEE KUMAR\","
+                + "\"created_by_user_id\":\"85\","
                 + "\"status_code\":\"OFF_DUTY\","
                 + "\"display_text\":\"Not Clocked In\","
                 + "\"can_in\":true,"
@@ -39,9 +40,19 @@ public class LabourManagementApiTest {
         LabourEmployeeModel employee = new LabourEmployeeModel(json);
         assertEquals("38", employee.getId());
         assertEquals("EMJEE KUMAR", employee.getName());
+        assertEquals("85", employee.getCreatedByUserId());
         assertEquals(false, employee.isClockedIn());
         assertEquals(false, employee.isClockedOut());
         assertEquals(true, employee.isCanIn());
+    }
+
+    @Test
+    public void plainLabourEmployeeConstructorDefaultsCreatedByUserIdToEmpty() {
+        LabourEmployeeModel employee = new LabourEmployeeModel(
+                "38", "EMJEE KUMAR", "OFF_DUTY", "Not Clocked In",
+                "", "", true, false, "General");
+
+        assertEquals("", employee.getCreatedByUserId());
     }
 
     @Test
